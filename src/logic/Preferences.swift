@@ -131,10 +131,10 @@ class Preferences {
             "inputCaptureWatchdogMs": "15000",
             "inputCapturePassthroughMs": "3000",
             "holdToCycleEnabled": "true",
-            "holdToCycleMinHoldMs": "500",
-            "holdToCycleRampMs": "2000",
-            "holdToCycleStartPerSec": "2",
-            "holdToCycleMaxPerSec": "5",
+            "holdToCycleMinHoldMs": "250",
+            "holdToCycleRampMs": "1000",
+            "holdToCycleStartPerSec": "4",
+            "holdToCycleMaxPerSec": "10",
             "parCrossBoundaryHideUiDelayMs": "200",
             "parSameBoundaryHideUiDelayMs": "30",
             "parHideMaxDelayMs": "1200",
@@ -577,8 +577,8 @@ enum RuntimeFlags {
     // Read at every step, so a `defaults write` applies to the next hold without a restart.
     static var holdToCycleEnabled: Bool { bool("holdToCycleEnabled", default: true) }
     static var holdToCycleCurve: HoldToCycleCurve {
-        HoldToCycleCurve(minHoldMs: int("holdToCycleMinHoldMs", default: 500), rampMs: int("holdToCycleRampMs", default: 2000),
-            startPerSec: double("holdToCycleStartPerSec", default: 2), maxPerSec: double("holdToCycleMaxPerSec", default: 5))
+        HoldToCycleCurve(minHoldMs: int("holdToCycleMinHoldMs", default: 250), rampMs: int("holdToCycleRampMs", default: 1000),
+            startPerSec: double("holdToCycleStartPerSec", default: 4), maxPerSec: double("holdToCycleMaxPerSec", default: 10))
     }
     static var parCrossBoundaryHideUiDelayMs: Int { int("parCrossBoundaryHideUiDelayMs", default: 200) }
     static var parSameBoundaryHideUiDelayMs: Int { int("parSameBoundaryHideUiDelayMs", default: 30) }

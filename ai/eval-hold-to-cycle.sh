@@ -26,13 +26,13 @@ if [ ! -x "$POSTER" ] || [ ai/post-key-script.swift -nt "$POSTER" ]; then
 fi
 
 setting() { defaults read "$DOMAIN" "$1" 2>/dev/null || echo "$2"; }
-MIN_HOLD_MS=$(setting holdToCycleMinHoldMs 500)
-MAX_PER_SEC=$(setting holdToCycleMaxPerSec 5)
+MIN_HOLD_MS=$(setting holdToCycleMinHoldMs 250)
+MAX_PER_SEC=$(setting holdToCycleMaxPerSec 10)
 
 keys_for() {
   case "$1" in
     tap) echo "cmd+ 60 $KEY+ 60 $KEY- 1200" ;;
-    short) echo "cmd+ 60 $KEY+ $((MIN_HOLD_MS - 150)) $KEY- 1200" ;;
+    short) echo "cmd+ 60 $KEY+ $((MIN_HOLD_MS * 3 / 5)) $KEY- 1200" ;;
     hold) echo "cmd+ 60 $KEY+ 3500 $KEY- 1500" ;;
     shift) echo "cmd+ 60 $KEY+ 1500 shift+ 1800 shift- 1500 $KEY- 300" ;;
     modifier-up) echo "cmd+ 60 $KEY+ 1500 cmd- 1200 $KEY- 100" ;;
@@ -66,7 +66,7 @@ for line in open(log_path, errors="replace"):
 problems = []
 def expect(ok, message):
     if not ok: problems.append(message)
-slack = 60
+slack = 40
 expect(presses > 0, "AltTab logged no next-window hotkey press: the synthetic keys did not reach it")
 if scenario in ("tap", "short"):
     expect(not steps, f"{len(steps)} repeat steps without a long enough hold")
