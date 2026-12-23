@@ -95,6 +95,7 @@ class Preferences {
             "screenCaptureGuardCatchUpPerTick": "2",
             "zOrderDegradedRecoveryEnabled": "true",
             "inAppFocusEventsEnabled": "true",
+            "axCgWindowReconcileEnabled": "true",
             "bgThumbnailCoherenceEnabled": "true",
             "axWindowGeometryThrottleMs": "500",
             "focusOverlayCaptureEnabled": "true",
@@ -758,6 +759,12 @@ enum RuntimeFlags {
     // frontmost window at the next switcher session. Emergency lever only, in
     // case a Coherence app's spurious sibling focus events disturb recency.
     static var inAppFocusEventsEnabled: Bool { bool("inAppFocusEventsEnabled", default: true) }
+    // When the brute-force AX window scan times out (slow/degraded AX, e.g.
+    // Parallels Coherence), reconcile against CGWindowList and run a targeted
+    // extended scan to recover on-screen windows AX under-reported (observed:
+    // OneNote exposing only 1 of 3 windows). Recovered windows get a real AX
+    // element, so they behave like any other.
+    static var axCgWindowReconcileEnabled: Bool { bool("axCgWindowReconcileEnabled", default: true) }
     static var bgThumbnailCoherenceEnabled: Bool { bool("bgThumbnailCoherenceEnabled", default: true) }
     // Trailing-edge coalescing interval for the high-frequency AX window
     // move/resize notification storm (a live drag/resize fires these at the
