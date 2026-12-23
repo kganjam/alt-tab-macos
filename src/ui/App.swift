@@ -477,7 +477,7 @@ class App: AppCenterApplication {
         forceDoNothingOnRelease = false
         clearFocusTargetSuppression()
         TilesView.stopVisibleThumbnailRefreshTimer()
-        HoldToCycle.stop("hide")
+        HoldToCycle.panelHidden()
         endInputCapture()
         hideTilesPanelWithoutChangingKeyWindow()
         // Phase 2 — defer the slow cleanup to the next runloop. Event-tap
@@ -1448,6 +1448,7 @@ class App: AppCenterApplication {
         let buildStartedAt = CFAbsoluteTimeGetCurrent()
         let showStartRef = lastShowStartedAt
         TilesPanel.shared.show(showStartRef)
+        HoldToCycle.panelShown()
         let afterOrderFrontAt = CFAbsoluteTimeGetCurrent()
         // Enable the scroll-wheel CGEventTap while the panel is up. Without
         // this, mouse-wheel scroll events leak through to whichever app sits

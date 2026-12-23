@@ -14,6 +14,7 @@ class HoldToCycle {
     private static var dueAt = CFTimeInterval(0)
     private static var steps = 0
     private static var sawRelease = false
+    private static var panelIsShown = false
     private static let timer = makeTimer()
 
     /// A next/previous-window shortcut just ran from a key press (not a system key repeat, which would restart
@@ -29,10 +30,24 @@ class HoldToCycle {
         direction != nil && isCycleShortcut(shortcut)
     }
 
-    /// A next-window hotkey went up. That alone ends nothing (the next step reads the keys), but the hold it
-    /// belonged to is over: keys that are down again are a new press
+    /// A next-window hotkey went up. That alone ends nothing (the next step reads the keys), but the forward
+    /// hold it belonged to is over: keys that are down again are a new press. A backward hold lives on ⇧
     static func hotkeyReleased() {
-        sawRelease = direction != nil
+        if direction == .next { sawRelease = true }
+    }
+
+    /// The gallery came on screen. Nothing repeats before, and the press that opened it needs the gallery
+    /// visible for half the minimum hold: the display delay (300ms with a Parallels window) can exceed that hold
+    static func panelShown() {
+        panelIsShown = true
+        guard direction != nil, steps == 0 else { return }
+        downAt = max(downAt, CACurrentMediaTime() - RuntimeFlags.holdToCycleCurve.minHoldMs / 2000)
+        arm()
+    }
+
+    static func panelHidden() {
+        panelIsShown = false
+        stop("hide")
     }
 
     static func stop(_ reason: String) {
@@ -68,11 +83,18 @@ class HoldToCycle {
         guard lateMs >= -2 else { schedule(-lateMs); return }
         guard !HoldToCycleTestable.needsSettling(lateMs: lateMs) else { settle(lateMs); return }
         guard RuntimeFlags.holdToCycleEnabled, let live = liveDirection() else { stop("released"); return }
+        guard panelIsShown else { waitForPanel(); return }
         guard live == direction, holdIsUnbroken() else { begin(live); return }
         guard step(direction) else { stop("end of list"); return }
         steps += 1
         Diagnostics.log("HOLDCYCLE", "step=\(steps) direction=\(direction) held=\(Int(heldMs()))ms")
         arm()
+    }
+
+    private static func waitForPanel() {
+        let waitMs = RuntimeFlags.holdToCycleCurve.minHoldMs
+        dueAt = CACurrentMediaTime() + waitMs / 1000
+        schedule(waitMs)
     }
 
     /// The main thread was stalled, so key events of that time may still be queued. They go first: a release
