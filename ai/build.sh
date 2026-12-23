@@ -165,6 +165,10 @@ if [ "$MODE" = "dev" ] || [ "$MODE" = "publish" ]; then
         cp "$DEV_DYLIB" "$STARTUP_DYLIB.new" && mv -f "$STARTUP_DYLIB.new" "$STARTUP_DYLIB"
         OVERRIDE_DYLIB="$STARTUP_DYLIB"
         echo "  published as login version: $STARTUP_DYLIB"
+        # A fix to the launcher only takes effect once `startup` reinstalls it. From 2026-09-18
+        # to 12-23 the installed copy lacked `open --env`, so a login could run the old bundle.
+        cmp -s ai/alttab-startup-agent.plist "$HOME/Library/LaunchAgents/$STARTUP_AGENT.plist" || \
+            echo "WARNING: the installed login launcher differs from ai/alttab-startup-agent.plist — run '$0 startup'" >&2
     fi
     # The dylib has been extracted; the leftover .app shell in DerivedData is a
     # broken bundle (no main Mach-O) that Spotlight/LaunchServices still indexes,
