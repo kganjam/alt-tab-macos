@@ -4,7 +4,8 @@ import ShortcutRecorder
 /// Keeps cycling while the next/previous-window shortcut stays down, at the pace of `HoldToCycleCurve`.
 /// Carbon hotkeys (⌘⇥, ⌘`) fire once per press and never auto-repeat, so the repeat has to be ours.
 /// Key-up events can be lost or reordered, and a repeat that trusted them kept cycling with only the hold
-/// modifier down (REL-075). So a hold never relies on them: every step first reads the keys from the hardware.
+/// modifier down (REL-075). So a hold never relies on them: every step first reads the keys from the hardware,
+/// and checks there that nothing was released since the press (`HoldToCycleTestable.holdIsUnbroken`).
 class HoldToCycle {
     static private(set) var isStepping = false
     private static var direction: HoldToCycleDirection?
@@ -30,7 +31,7 @@ class HoldToCycle {
         guard direction != nil else { return }
         direction = nil
         timer.schedule(deadline: .distantFuture)
-        Diagnostics.log("HOLDCYCLE", "stop reason=\(reason) steps=\(steps) held=\(Int(heldMs()))ms")
+        Diagnostics.log("HOLDCYCLE", "stop reason=\(reason) steps=\(steps) held=\(Int(heldMs()))ms keyUpAgo=\(Int(msSince(.keyUp)))ms")
         if steps > 0 && App.appIsBeingUsed { Windows.preCaptureSelectedWindowForOverlay() }
     }
 
@@ -54,14 +55,26 @@ class HoldToCycle {
     /// One-shot, and re-armed only once its step has run: a stalled main thread delays steps, it never bursts them
     private static func tick() {
         guard let direction else { return }
-        let earlyMs = (dueAt - CACurrentMediaTime()) * 1000
-        guard earlyMs <= 2 else { schedule(earlyMs); return }
+        let lateMs = (CACurrentMediaTime() - dueAt) * 1000
+        guard lateMs >= -2 else { schedule(-lateMs); return }
         guard RuntimeFlags.holdToCycleEnabled, let live = liveDirection() else { stop("released"); return }
-        guard live == direction else { begin(live); return }
+        guard live == direction, holdIsUnbroken(lateMs) else { begin(live); return }
         guard step(direction) else { stop("end of list"); return }
         steps += 1
         Diagnostics.log("HOLDCYCLE", "step=\(steps) direction=\(direction) held=\(Int(heldMs()))ms")
         arm()
+    }
+
+    /// When it is broken, the keys that are down now start a new hold: nothing repeats until that one is long enough
+    private static func holdIsUnbroken(_ lateMs: Double) -> Bool {
+        let (held, sinceKeyUp, sinceModifierChange) = (heldMs(), msSince(.keyUp), msSince(.flagsChanged))
+        let unbroken = HoldToCycleTestable.holdIsUnbroken(heldMs: held, lateMs: lateMs, msSinceKeyUp: sinceKeyUp, msSinceModifierChange: sinceModifierChange)
+        if !unbroken { Diagnostics.log("HOLDCYCLE", "restart: hold not continuous held=\(Int(held))ms late=\(Int(lateMs))ms keyUpAgo=\(Int(sinceKeyUp))ms modifiersAgo=\(Int(sinceModifierChange))ms steps=\(steps)") }
+        return unbroken
+    }
+
+    private static func msSince(_ eventType: CGEventType) -> Double {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: eventType) * 1000
     }
 
     private static func step(_ direction: HoldToCycleDirection) -> Bool {

@@ -34,6 +34,17 @@ struct HoldToCycleCurve {
 }
 
 class HoldToCycleTestable {
+    static let maxLateMs = 150.0
+    static let toleranceMs = 5.0
+
+    /// A step needs proof that the key stayed down since its press, which reading it "down" now is not:
+    /// on 2026-12-22 three fast taps during a 500ms main-thread stall read as one hold (the timer ran before
+    /// the queued key-ups and saw a later tap's key down) and stepped a window too far. So no key may have
+    /// gone up and no modifier may have changed since the press, and a late timer proves nothing.
+    static func holdIsUnbroken(heldMs: Double, lateMs: Double, msSinceKeyUp: Double, msSinceModifierChange: Double) -> Bool {
+        lateMs <= maxLateMs && msSinceKeyUp >= heldMs - toleranceMs && msSinceModifierChange >= heldMs - toleranceMs
+    }
+
     /// Which way a hold cycles, from the keys that are down right now; nil ends the hold.
     /// The hold modifier alone never cycles (REL-075). Previous wins when both are down (⌘⇧⇥ with previous = ⇧).
     static func direction(holdIsDown: Bool, nextIsDown: Bool, previousIsDown: Bool) -> HoldToCycleDirection? {

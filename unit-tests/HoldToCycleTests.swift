@@ -44,6 +44,20 @@ final class HoldToCycleTests: XCTestCase {
         XCTAssertNil(HoldToCycleTestable.direction(holdIsDown: false, nextIsDown: true, previousIsDown: true))
     }
 
+    func testAStepNeedsAnUnbrokenHold() throws {
+        XCTAssertTrue(HoldToCycleTestable.holdIsUnbroken(heldMs: 250, lateMs: 1, msSinceKeyUp: 900, msSinceModifierChange: 400))
+        // ⇧ went down for a backward hold: the modifier change is the press itself
+        XCTAssertTrue(HoldToCycleTestable.holdIsUnbroken(heldMs: 250, lateMs: 1, msSinceKeyUp: 900, msSinceModifierChange: 250.4))
+    }
+
+    // 2026-12-22 18:22:54: ⇥ pressed, then released and tapped twice more while the main thread was stalled 500ms
+    func testFastTapsDuringAStallAreNotAHold() throws {
+        XCTAssertFalse(HoldToCycleTestable.holdIsUnbroken(heldMs: 499, lateMs: 249, msSinceKeyUp: 60, msSinceModifierChange: 2300))
+        XCTAssertFalse(HoldToCycleTestable.holdIsUnbroken(heldMs: 499, lateMs: 249, msSinceKeyUp: 5000, msSinceModifierChange: 2300))
+        XCTAssertFalse(HoldToCycleTestable.holdIsUnbroken(heldMs: 260, lateMs: 10, msSinceKeyUp: 60, msSinceModifierChange: 2300))
+        XCTAssertFalse(HoldToCycleTestable.holdIsUnbroken(heldMs: 260, lateMs: 10, msSinceKeyUp: 5000, msSinceModifierChange: 100))
+    }
+
     private func simulatedStepTimes(_ curve: HoldToCycleCurve, holdMs: Double) -> [Double] {
         var stepTimes = [Double]()
         var now = curve.msUntilNextStep(heldMs: 0)
