@@ -234,7 +234,28 @@ final class KeyboardEventsUtilsTests: XCTestCase {
         ControlsTab.shortcuts["nextWindowShortcut3"] = ATShortcut(Shortcut(code: .f18, modifierFlags: [], characters: nil, charactersIgnoringModifiers: nil), "nextWindowShortcut3", .global, .down)
     }
 
+    // alt-down > tab-down > system key repeats of tab. A running hold sets the pace: the repeats are absorbed, without stepping
+    func testSystemKeyRepeatsDoNotStepWhileAHoldPacesTheCycling() throws {
+        resetState()
+        defer { HoldToCycle.holding = false }
+        ModifierFlags.current = [.option]
+        handleKeyboardEvent(nil, nil, nil, [.option], false)
+        handleKeyboardEvent(KeyboardEventsTestable.globalShortcutsIds["nextWindowShortcut"], .down, nil, nil, false)
+        XCTAssertEqual(HoldToCycle.triggered, ["nextWindowShortcut"])
+        HoldToCycle.holding = true
+        XCTAssertTrue(handleKeyboardEvent(nil, nil, UInt32(kVK_Tab), [.option], true))
+        XCTAssertEqual(ControlsTab.shortcutsActionsTriggered, ["nextWindowShortcut"])
+        HoldToCycle.holding = false
+        XCTAssertTrue(handleKeyboardEvent(nil, nil, UInt32(kVK_Tab), [.option], true))
+        XCTAssertEqual(ControlsTab.shortcutsActionsTriggered, ["nextWindowShortcut", "nextWindowShortcut"])
+        ModifierFlags.current = []
+        handleKeyboardEvent(nil, nil, nil, [], false)
+        XCTAssertEqual(HoldToCycle.triggered, ["nextWindowShortcut", "nextWindowShortcut"])
+    }
+
     private func resetState() {
+        HoldToCycle.triggered = []
+        HoldToCycle.holding = false
         App.app.appIsBeingUsed = false
         App.app.shortcutIndex = 0
         Preferences.shortcutStyle = .focusOnRelease

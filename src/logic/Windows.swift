@@ -2726,19 +2726,20 @@ class Windows {
         let nextIndex = selectedWindowIndexAfterCycling(step)
         // don't wrap-around at the end, if key-repeat
         if (((step > 0 && nextIndex < selectedWindowIndex) || (step < 0 && nextIndex > selectedWindowIndex)) &&
-            (!allowWrap || ATShortcut.lastEventIsARepeat || !KeyRepeatTimer.timerIsSuspended))
+            (!allowWrap || ATShortcut.lastEventIsARepeat || !KeyRepeatTimer.timerIsSuspended || HoldToCycle.isStepping))
                // don't cycle to another row, if !allowWrap
                || (!allowWrap && list[nextIndex].rowIndex != list[selectedWindowIndex].rowIndex) {
             return
         }
         updateSelectedAndHoveredWindowIndex(nextIndex)
-        // Pre-capture the newly selected window for the overlay
-        if let window = selectedWindow(),
-           let wid = window.cgWindowId,
-           let pos = window.position, let sz = window.size {
-            if #available(macOS 14.0, *) {
-                FocusOverlay.preCapture(wid: wid, position: pos, size: sz)
-            }
+        // a hold-to-cycle run pre-captures once, where it stops, not every window it passes
+        if !HoldToCycle.isStepping { preCaptureSelectedWindowForOverlay() }
+    }
+
+    static func preCaptureSelectedWindowForOverlay() {
+        guard let window = selectedWindow(), let wid = window.cgWindowId, let pos = window.position, let sz = window.size else { return }
+        if #available(macOS 14.0, *) {
+            FocusOverlay.preCapture(wid: wid, position: pos, size: sz)
         }
     }
 

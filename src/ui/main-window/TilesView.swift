@@ -178,6 +178,7 @@ class TilesView {
     private static func stopKeyRepeatTimers() {
         KeyRepeatTimer.stopTimerForRepeatingKey(Preferences.indexToName("nextWindowShortcut", App.shortcutIndex))
         KeyRepeatTimer.stopTimerForRepeatingKey("previousWindowShortcut")
+        HoldToCycle.stop("search")
     }
 
     private static func focusSelectedTileIfPossible() {

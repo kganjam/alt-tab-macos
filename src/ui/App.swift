@@ -477,6 +477,7 @@ class App: AppCenterApplication {
         forceDoNothingOnRelease = false
         clearFocusTargetSuppression()
         TilesView.stopVisibleThumbnailRefreshTimer()
+        HoldToCycle.stop("hide")
         endInputCapture()
         hideTilesPanelWithoutChangingKeyWindow()
         // Phase 2 — defer the slow cleanup to the next runloop. Event-tap

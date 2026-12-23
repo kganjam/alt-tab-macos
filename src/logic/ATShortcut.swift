@@ -90,6 +90,7 @@ class ATShortcut {
     }
 
     func executeAction(_ isARepeat: Bool) {
+        guard !(isARepeat && HoldToCycle.ownsRepeat(of: self)) else { return }
         Logger.info { self.id }
         ATShortcut.lastEventIsARepeat = isARepeat
         if id.hasPrefix("nextWindowShortcut") && triggerPhase == .down {
@@ -98,6 +99,7 @@ class ATShortcut {
             ATShortcut.didTriggerHoldShortcutRelease = true
         }
         ControlsTab.executeAction(id)
+        if triggerPhase == .down { HoldToCycle.shortcutTriggered(self) }
     }
 
     static func resetForTests() {

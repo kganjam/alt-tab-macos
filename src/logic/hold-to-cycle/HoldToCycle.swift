@@ -1,0 +1,111 @@
+import Cocoa
+import ShortcutRecorder
+
+/// Keeps cycling while the next/previous-window shortcut stays down, at the pace of `HoldToCycleCurve`.
+/// Carbon hotkeys (⌘⇥, ⌘`) fire once per press and never auto-repeat, so the repeat has to be ours.
+/// Key-up events can be lost or reordered, and a repeat that trusted them kept cycling with only the hold
+/// modifier down (REL-075). So a hold never relies on them: every step first reads the keys from the hardware.
+class HoldToCycle {
+    static private(set) var isStepping = false
+    private static var direction: HoldToCycleDirection?
+    private static var downAt = CFTimeInterval(0)
+    private static var dueAt = CFTimeInterval(0)
+    private static var steps = 0
+    private static let timer = makeTimer()
+
+    /// A next/previous-window shortcut just ran from a key press: the hold (re)starts from now
+    static func shortcutTriggered(_ shortcut: ATShortcut) {
+        guard RuntimeFlags.holdToCycleEnabled, isCycleShortcut(shortcut) else { return }
+        guard let live = liveDirection() else { stop("not held"); return }
+        begin(live)
+    }
+
+    /// While a hold runs, it sets the pace: the system's own key repeats of these shortcuts are dropped
+    static func ownsRepeat(of shortcut: ATShortcut) -> Bool {
+        direction != nil && isCycleShortcut(shortcut)
+    }
+
+    static func stop(_ reason: String) {
+        guard direction != nil else { return }
+        direction = nil
+        timer.schedule(deadline: .distantFuture)
+        Diagnostics.log("HOLDCYCLE", "stop reason=\(reason) steps=\(steps) held=\(Int(heldMs()))ms")
+        if steps > 0 && App.appIsBeingUsed { Windows.preCaptureSelectedWindowForOverlay() }
+    }
+
+    private static func begin(_ newDirection: HoldToCycleDirection) {
+        direction = newDirection
+        downAt = CACurrentMediaTime()
+        steps = 0
+        arm()
+    }
+
+    private static func arm() {
+        let delayMs = RuntimeFlags.holdToCycleCurve.msUntilNextStep(heldMs: heldMs())
+        dueAt = CACurrentMediaTime() + delayMs / 1000
+        schedule(delayMs)
+    }
+
+    private static func schedule(_ delayMs: Double) {
+        timer.schedule(deadline: .now() + .microseconds(Int(max(delayMs, 0) * 1000)), leeway: .milliseconds(2))
+    }
+
+    /// One-shot, and re-armed only once its step has run: a stalled main thread delays steps, it never bursts them
+    private static func tick() {
+        guard let direction else { return }
+        let earlyMs = (dueAt - CACurrentMediaTime()) * 1000
+        guard earlyMs <= 2 else { schedule(earlyMs); return }
+        guard RuntimeFlags.holdToCycleEnabled, let live = liveDirection() else { stop("released"); return }
+        guard live == direction else { begin(live); return }
+        guard step(direction) else { stop("end of list"); return }
+        steps += 1
+        Diagnostics.log("HOLDCYCLE", "step=\(steps) direction=\(direction) held=\(Int(heldMs()))ms")
+        arm()
+    }
+
+    private static func step(_ direction: HoldToCycleDirection) -> Bool {
+        let indexBefore = Windows.selectedWindowIndex
+        isStepping = true
+        App.cycleSelection(direction == .next ? .leading : .trailing)
+        isStepping = false
+        return Windows.selectedWindowIndex != indexBefore
+    }
+
+    private static func liveDirection() -> HoldToCycleDirection? {
+        let modifiers = ModifierFlags.current
+        guard App.appIsBeingUsed, KeyboardEventsTestable.activeHoldModifierIsDown(modifiers) else { return nil }
+        let next = ControlsTab.shortcuts[Preferences.indexToName("nextWindowShortcut", App.shortcutIndex)]
+        let previous = ControlsTab.shortcuts["previousWindowShortcut"]
+        return HoldToCycleTestable.direction(holdIsDown: true, nextIsDown: isDown(next, modifiers), previousIsDown: isDown(previous, modifiers))
+    }
+
+    /// The shortcut's key is physically down, with the modifiers it adds to the hold shortcut's.
+    /// A shortcut without a key (e.g. ⇧ for previous) is down when those added modifiers are.
+    private static func isDown(_ atShortcut: ATShortcut?, _ modifiers: NSEvent.ModifierFlags) -> Bool {
+        guard let shortcut = atShortcut?.shortcut else { return false }
+        let ownModifiers = shortcut.carbonModifierFlags.cleaned() & ~holdModifiers()
+        let ownModifiersAreDown = cocoaToCarbonFlags(modifiers).cleaned() & ownModifiers == ownModifiers
+        guard shortcut.keyCode != .none else { return ownModifiers != 0 && ownModifiersAreDown }
+        return ownModifiersAreDown && CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(shortcut.carbonKeyCode))
+    }
+
+    private static func holdModifiers() -> CarbonModifierFlags {
+        ControlsTab.shortcuts[Preferences.indexToName("holdShortcut", App.shortcutIndex)]?.shortcut.carbonModifierFlags.cleaned() ?? 0
+    }
+
+    private static func isCycleShortcut(_ shortcut: ATShortcut) -> Bool {
+        shortcut.id.hasPrefix("nextWindowShortcut") || shortcut.id == "previousWindowShortcut"
+    }
+
+    private static func heldMs() -> Double {
+        (CACurrentMediaTime() - downAt) * 1000
+    }
+
+    private static func makeTimer() -> DispatchSourceTimer {
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.setEventHandler { tick() }
+        timer.schedule(deadline: .distantFuture)
+        timer.resume()
+        return timer
+    }
+}

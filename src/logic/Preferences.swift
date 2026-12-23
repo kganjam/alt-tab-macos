@@ -130,6 +130,11 @@ class Preferences {
             "nativeFocusClickFallbackDelayMs": "60",
             "inputCaptureWatchdogMs": "15000",
             "inputCapturePassthroughMs": "3000",
+            "holdToCycleEnabled": "true",
+            "holdToCycleMinHoldMs": "500",
+            "holdToCycleRampMs": "2000",
+            "holdToCycleStartPerSec": "2",
+            "holdToCycleMaxPerSec": "5",
             "parCrossBoundaryHideUiDelayMs": "200",
             "parSameBoundaryHideUiDelayMs": "30",
             "parHideMaxDelayMs": "1200",
@@ -566,6 +571,15 @@ enum RuntimeFlags {
     static var nativeFocusClickFallbackDelayMs: Int { int("nativeFocusClickFallbackDelayMs", default: 60) }
     static var inputCaptureWatchdogMs: Int { int("inputCaptureWatchdogMs", default: 15000) }
     static var inputCapturePassthroughMs: Int { int("inputCapturePassthroughMs", default: 3000) }
+    // Hold-to-cycle: keeping the next/previous-window shortcut down (⌘⇥, ⌘`, or with ⇧ to go backwards)
+    // keeps cycling. Nothing repeats until the key has been down `holdToCycleMinHoldMs`; the pace then climbs
+    // from `holdToCycleStartPerSec` to `holdToCycleMaxPerSec` windows per second over `holdToCycleRampMs`.
+    // Read at every step, so a `defaults write` applies to the next hold without a restart.
+    static var holdToCycleEnabled: Bool { bool("holdToCycleEnabled", default: true) }
+    static var holdToCycleCurve: HoldToCycleCurve {
+        HoldToCycleCurve(minHoldMs: int("holdToCycleMinHoldMs", default: 500), rampMs: int("holdToCycleRampMs", default: 2000),
+            startPerSec: double("holdToCycleStartPerSec", default: 2), maxPerSec: double("holdToCycleMaxPerSec", default: 5))
+    }
     static var parCrossBoundaryHideUiDelayMs: Int { int("parCrossBoundaryHideUiDelayMs", default: 200) }
     static var parSameBoundaryHideUiDelayMs: Int { int("parSameBoundaryHideUiDelayMs", default: 30) }
     static var parHideMaxDelayMs: Int { int("parHideMaxDelayMs", default: 1200) }
@@ -780,6 +794,13 @@ enum RuntimeFlags {
 
     private static func string(_ key: String, default defaultValue: String) -> String {
         UserDefaults.standard.string(forKey: key) ?? defaultValue
+    }
+
+    private static func double(_ key: String, default defaultValue: Double) -> Double {
+        guard let value = UserDefaults.standard.object(forKey: key) else { return defaultValue }
+        if let numberValue = value as? NSNumber { return numberValue.doubleValue }
+        if let stringValue = value as? String { return Double(stringValue) ?? defaultValue }
+        return defaultValue
     }
 
     private static func int(_ key: String, default defaultValue: Int) -> Int {

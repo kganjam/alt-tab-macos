@@ -329,6 +329,10 @@
 		D04BAFC3A1B2C3D4E5F60004 /* TileUnderLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04BAFC2A1B2C3D4E5F60003 /* TileUnderLayer.swift */; };
 		D04BAFF30A98CF287F85DA1E /* ExceptionsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04BA27695D9A5824720BD7B /* ExceptionsTab.swift */; };
 		D04BB101A1B2C3D4E5F60011 /* InputSourceEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04BB102A1B2C3D4E5F60011 /* InputSourceEvents.swift */; };
+		C1C1E0000000000000001001 /* HoldToCycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C1E0000000000000000001 /* HoldToCycle.swift */; };
+		C1C1E0000000000000001002 /* HoldToCycleTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C1E0000000000000000002 /* HoldToCycleTestable.swift */; };
+		C1C1E0000000000000001102 /* HoldToCycleTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C1E0000000000000000002 /* HoldToCycleTestable.swift */; };
+		C1C1E0000000000000001103 /* HoldToCycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C1E0000000000000000003 /* HoldToCycleTests.swift */; };
 		F00DCAFE0000000000001002 /* Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00DCAFE0000000000000002 /* Search.swift */; };
 		F00DCAFE0000000000001003 /* SearchTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00DCAFE0000000000000003 /* SearchTestable.swift */; };
 		F00DCAFE0000000000001103 /* SearchTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00DCAFE0000000000000003 /* SearchTestable.swift */; };
@@ -801,6 +805,9 @@
 		D04BAFDA9E2623E21CBD6CEF /* zh-TW */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.strings; name = "zh-TW"; path = InfoPlist.strings; sourceTree = "<group>"; };
 		D04BB102A1B2C3D4E5F60011 /* InputSourceEvents.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InputSourceEvents.swift; sourceTree = "<group>"; };
 		E20104DD2C3DE10E7CCC5B5A /* Pods-unit-tests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-unit-tests.release.xcconfig"; path = "Target Support Files/Pods-unit-tests/Pods-unit-tests.release.xcconfig"; sourceTree = "<group>"; };
+		C1C1E0000000000000000001 /* HoldToCycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldToCycle.swift; sourceTree = "<group>"; };
+		C1C1E0000000000000000002 /* HoldToCycleTestable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldToCycleTestable.swift; sourceTree = "<group>"; };
+		C1C1E0000000000000000003 /* HoldToCycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldToCycleTests.swift; sourceTree = "<group>"; };
 		F00DCAFE0000000000000002 /* Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Search.swift; sourceTree = "<group>"; };
 		F00DCAFE0000000000000003 /* SearchTestable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchTestable.swift; sourceTree = "<group>"; };
 		FBBE04962C343C68498C2DC6 /* WindowGroupsTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WindowGroupsTests.swift; sourceTree = "<group>"; };
@@ -1207,6 +1214,7 @@
 				BF0C84933936C6FE676CD33C /* AppearanceTests.swift */,
 				BF0C899905524253DC170B56 /* KeyboardEventsTests.swift */,
 				BF0CAAAA0000000000000001 /* SearchAcronymTests.swift */,
+				C1C1E0000000000000000003 /* HoldToCycleTests.swift */,
 				BB000000000000000000000A /* ParallelsHostPanelTests.swift */,
 				CC0000000000000000000A04 /* TileLayoutTests.swift */,
 				BF0C829EAA93A4C4ADB42CF8 /* Mocks.swift */,
@@ -1474,6 +1482,7 @@
 				D04BACABD048E62EBE4576CC /* DebugProfile.swift */,
 				D04BAC8857A527C2E15D6598 /* events */,
 				F00DCAFE0000000000002000 /* search */,
+				C1C1E0000000000000002000 /* hold-to-cycle */,
 				D04BA7E3EA104941FE76DA70 /* AppCenterCrashes.swift */,
 				BF0C8BA452332236D972C60E /* ATShortcut.swift */,
 				1C961AC3633CD0C62CCE050E /* Appearance.swift */,
@@ -2141,6 +2150,15 @@
 			path = docs;
 			sourceTree = "<group>";
 		};
+		C1C1E0000000000000002000 /* hold-to-cycle */ = {
+			isa = PBXGroup;
+			children = (
+				C1C1E0000000000000000001 /* HoldToCycle.swift */,
+				C1C1E0000000000000000002 /* HoldToCycleTestable.swift */,
+			);
+			path = "hold-to-cycle";
+			sourceTree = "<group>";
+		};
 		F00DCAFE0000000000002000 /* search */ = {
 			isa = PBXGroup;
 			children = (
@@ -2597,6 +2615,8 @@
 				CC0000000000000000000A05 /* TileLayoutTests.swift in Sources */,
 				BF0C8C5FA4B401A8C0F75B7A /* KeyboardEventsTestable.swift in Sources */,
 				F00DCAFE0000000000001103 /* SearchTestable.swift in Sources */,
+				C1C1E0000000000000001102 /* HoldToCycleTestable.swift in Sources */,
+				C1C1E0000000000000001103 /* HoldToCycleTests.swift in Sources */,
 				BF0C875A28B98904F8F4A66A /* ATShortcut.swift in Sources */,
 				BF0C84E5AC1D423625ABF3E6 /* Mocks.swift in Sources */,
 				BF0C8CBED8D88DFBADE7EC03 /* ConcurrentScreenshots.swift in Sources */,
@@ -2626,6 +2646,8 @@
 				D04BAFB973C3D28718FAEB87 /* Windows.swift in Sources */,
 				F00DCAFE0000000000001002 /* Search.swift in Sources */,
 				F00DCAFE0000000000001003 /* SearchTestable.swift in Sources */,
+				C1C1E0000000000000001001 /* HoldToCycle.swift in Sources */,
+				C1C1E0000000000000001002 /* HoldToCycleTestable.swift in Sources */,
 				D04BAC011A71E0418154F8CD /* Preferences.swift in Sources */,
 				D04BADCDA9F9A6C3D6499877 /* SystemPermissions.swift in Sources */,
 				D04BABEECBC6D922298BC93A /* Spaces.swift in Sources */,

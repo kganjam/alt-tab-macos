@@ -128,6 +128,13 @@ class KeyRepeatTimer {
     }
 }
 
+class HoldToCycle {
+    static var triggered = [String]()
+    static var holding = false
+    static func shortcutTriggered(_ shortcut: ATShortcut) { triggered.append(shortcut.id) }
+    static func ownsRepeat(of shortcut: ATShortcut) -> Bool { holding && shortcut.id.hasPrefix("nextWindowShortcut") }
+}
+
 class Logger {
     static func debug(_ message: @escaping () -> Any?, file: String = #file, function: String = #function, line: Int = #line, context: Any? = nil) {}
     static func info(_ message: @escaping () -> Any?, file: String = #file, function: String = #function, line: Int = #line, context: Any? = nil) {}
