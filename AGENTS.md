@@ -53,9 +53,9 @@ Use `bash ai/build.sh {compile|dev|install}`. Three modes, one script:
   and TCC permissions persist. Use this for every iteration where you
   need to actually run AltTab. Doesn't trigger Accessibility/Screen
   Recording prompts. Every dev build (from any checkout or worktree) is
-  also published to `~/.alttab-dev/AltTabCore.dylib` — the login version —
-  unless `ALTTAB_DEV_NO_STARTUP=1`, so don't `dev`-build throwaway
-  experiments without that flag.
+  also published to `~/.alttab-dev/AltTabCore.dylib` — the login version.
+  There is no opt-out: the version that runs is the version the Mac restarts
+  with. `dev`, `publish` and `install` also refresh the login launcher.
 
 - `bash ai/build.sh startup` — one-time setup so the published dev build
   runs at login: installs `ai/alttab-startup-agent.plist` as the single

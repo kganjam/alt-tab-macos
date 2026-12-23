@@ -16,8 +16,8 @@
 #            Every dev build is also published to ~/.alttab-dev/AltTabCore.dylib
 #            (the override points there), so the newest dev build from ANY
 #            checkout/worktree is what AltTab runs after logout/reboot.
-#            ALTTAB_DEV_NO_STARTUP=1 skips publishing (throwaway experiments:
-#            the override then points at this checkout's dev/ until login).
+#            There is no opt-out: what runs is what the Mac restarts with.
+#            dev, publish and install also refresh the login launcher.
 #
 #   publish  Same build, sign and publish as dev, but the running AltTab is
 #            left alone: no stop, no launch. For a hand-off where someone else
@@ -59,13 +59,29 @@ XCODEBUILD=(${ALTTAB_BUILD_WRAP:-} xcodebuild ${ALTTAB_BUILD_JOBS:+-jobs "$ALTTA
 STARTUP_DYLIB="$HOME/.alttab-dev/AltTabCore.dylib"
 STARTUP_AGENT=com.kganjam.alttab-dev-override
 
-# === STARTUP MODE: login launcher for the published dev build ===
-if [ "$MODE" = "startup" ]; then
-    AGENT_PLIST="$HOME/Library/LaunchAgents/$STARTUP_AGENT.plist"
+AGENT_PLIST="$HOME/Library/LaunchAgents/$STARTUP_AGENT.plist"
+
+# launchd reads the plist at login, so copying it is enough; loading it here would launch AltTab.
+# From 2026-09-18 to 12-23 the installed copy lacked `open --env` (REL-119), hence the refresh on every deploy.
+install_login_launcher() {
     plutil -lint ai/alttab-startup-agent.plist >/dev/null
-    cp ai/alttab-startup-agent.plist "$AGENT_PLIST"
+    mkdir -p "$(dirname "$AGENT_PLIST")"
+    cmp -s ai/alttab-startup-agent.plist "$AGENT_PLIST" || cp ai/alttab-startup-agent.plist "$AGENT_PLIST"
     defaults write com.lwouis.alt-tab-macos startAtLogin -string false
     rm -f "$HOME/Library/LaunchAgents/com.lwouis.alt-tab-macos.plist"
+}
+
+# Publish atomically (cp to a sibling + mv): replacing the directory entry never rewrites a file a process still maps.
+publish_login_version() {
+    mkdir -p "$(dirname "$STARTUP_DYLIB")"
+    cp "$1" "$STARTUP_DYLIB.new" && mv -f "$STARTUP_DYLIB.new" "$STARTUP_DYLIB"
+    install_login_launcher
+    echo "  published as login version: $STARTUP_DYLIB"
+}
+
+# === STARTUP MODE: login launcher for the published dev build ===
+if [ "$MODE" = "startup" ]; then
+    install_login_launcher
     [ -f "$STARTUP_DYLIB" ] || echo "WARNING: $STARTUP_DYLIB missing — run '$0 dev' first; login will use the installed bundle" >&2
     launchctl bootout "gui/$(id -u)/$STARTUP_AGENT" 2>/dev/null || true
     launchctl bootstrap "gui/$(id -u)" "$AGENT_PLIST"
@@ -157,19 +173,8 @@ if [ "$MODE" = "dev" ] || [ "$MODE" = "publish" ]; then
     mv "$APP_DIR/Contents/MacOS/AltTab" "$DEV_DYLIB"
     codesign --force --sign "$SIGN_ID" --options runtime --timestamp=none "$DEV_DYLIB"
     echo "  dev dylib cdhash: $(codesign -dvvv "$DEV_DYLIB" 2>&1 | awk -F= '/^CDHash=/{print $2; exit}')"
-    OVERRIDE_DYLIB="$DEV_DYLIB"
-    if [ "${ALTTAB_DEV_NO_STARTUP:-0}" != "1" ] || [ "$MODE" = "publish" ]; then
-        # Publish atomically (cp to a sibling + mv): AltTab was stopped above, and
-        # replacing the directory entry never rewrites a file a process still maps.
-        mkdir -p "$(dirname "$STARTUP_DYLIB")"
-        cp "$DEV_DYLIB" "$STARTUP_DYLIB.new" && mv -f "$STARTUP_DYLIB.new" "$STARTUP_DYLIB"
-        OVERRIDE_DYLIB="$STARTUP_DYLIB"
-        echo "  published as login version: $STARTUP_DYLIB"
-        # A fix to the launcher only takes effect once `startup` reinstalls it. From 2026-09-18
-        # to 12-23 the installed copy lacked `open --env`, so a login could run the old bundle.
-        cmp -s ai/alttab-startup-agent.plist "$HOME/Library/LaunchAgents/$STARTUP_AGENT.plist" || \
-            echo "WARNING: the installed login launcher differs from ai/alttab-startup-agent.plist — run '$0 startup'" >&2
-    fi
+    publish_login_version "$DEV_DYLIB"
+    OVERRIDE_DYLIB="$STARTUP_DYLIB"
     # The dylib has been extracted; the leftover .app shell in DerivedData is a
     # broken bundle (no main Mach-O) that Spotlight/LaunchServices still indexes,
     # cluttering search with a phantom AltTab. Remove it (install mode does the
@@ -280,6 +285,7 @@ if [ -d "$DEST" ]; then
 fi
 sudo mv "$NEW" "$DEST"
 sudo rm -rf "$DEST.old"
+publish_login_version "$DEST/Contents/Frameworks/AltTabCore.dylib"
 
 # Stale DerivedData copy — remove so LaunchServices doesn't ever attribute
 # a process to that path.
@@ -298,7 +304,7 @@ defaults delete com.lwouis.alt-tab-macos diagnosticsEnabled 2>/dev/null || true
 # /tmp/alttab/<YYYYMMDD-HHMMSS>.<pid>.log (latest via /tmp/alttab/latest.log
 # and the back-compat /tmp/alttab-run.log symlink). Do NOT pass
 # --stdout/--stderr here — that was truncating the log on every rebuild.
-open -na "$DEST"
+open -na "$DEST" --env "ALTTAB_DYLIB_OVERRIDE=$STARTUP_DYLIB"
 sleep 3
 PID=$(pgrep -f 'AltTab\.app/Contents/MacOS/AltTab' | head -1)
 RUNNING_PATH=$(ps -p "$PID" -o command= 2>/dev/null | head -1)
