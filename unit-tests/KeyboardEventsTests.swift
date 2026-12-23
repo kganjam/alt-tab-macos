@@ -234,7 +234,8 @@ final class KeyboardEventsUtilsTests: XCTestCase {
         ControlsTab.shortcuts["nextWindowShortcut3"] = ATShortcut(Shortcut(code: .f18, modifierFlags: [], characters: nil, charactersIgnoringModifiers: nil), "nextWindowShortcut3", .global, .down)
     }
 
-    // alt-down > tab-down > system key repeats of tab. A running hold sets the pace: the repeats are absorbed, without stepping
+    // alt-down > tab-down > system key repeats of tab. A running hold sets the pace: the repeats are absorbed, without stepping.
+    // Without a hold they step as before, and never start one (a run that ended at the end of the list must not restart)
     func testSystemKeyRepeatsDoNotStepWhileAHoldPacesTheCycling() throws {
         resetState()
         defer { HoldToCycle.holding = false }
@@ -250,7 +251,7 @@ final class KeyboardEventsUtilsTests: XCTestCase {
         XCTAssertEqual(ControlsTab.shortcutsActionsTriggered, ["nextWindowShortcut", "nextWindowShortcut"])
         ModifierFlags.current = []
         handleKeyboardEvent(nil, nil, nil, [], false)
-        XCTAssertEqual(HoldToCycle.triggered, ["nextWindowShortcut", "nextWindowShortcut"])
+        XCTAssertEqual(HoldToCycle.triggered, ["nextWindowShortcut"])
     }
 
     private func resetState() {

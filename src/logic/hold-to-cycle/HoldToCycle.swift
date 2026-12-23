@@ -13,11 +13,12 @@ class HoldToCycle {
     private static var steps = 0
     private static let timer = makeTimer()
 
-    /// A next/previous-window shortcut just ran from a key press: the hold (re)starts from now
-    static func shortcutTriggered(_ shortcut: ATShortcut) {
+    /// A next/previous-window shortcut just ran from a key press (not a system key repeat, which would restart
+    /// a run that ended at the end of the list): the hold (re)starts, counted from the press
+    static func shortcutTriggered(_ shortcut: ATShortcut, _ pressedAt: CFTimeInterval) {
         guard RuntimeFlags.holdToCycleEnabled, isCycleShortcut(shortcut) else { return }
         guard let live = liveDirection() else { stop("not held"); return }
-        begin(live)
+        begin(live, pressedAt)
     }
 
     /// While a hold runs, it sets the pace: the system's own key repeats of these shortcuts are dropped
@@ -33,9 +34,9 @@ class HoldToCycle {
         if steps > 0 && App.appIsBeingUsed { Windows.preCaptureSelectedWindowForOverlay() }
     }
 
-    private static func begin(_ newDirection: HoldToCycleDirection) {
+    private static func begin(_ newDirection: HoldToCycleDirection, _ pressedAt: CFTimeInterval = CACurrentMediaTime()) {
         direction = newDirection
-        downAt = CACurrentMediaTime()
+        downAt = pressedAt
         steps = 0
         arm()
     }

@@ -98,8 +98,9 @@ class ATShortcut {
         } else if id.hasPrefix("holdShortcut") {
             ATShortcut.didTriggerHoldShortcutRelease = true
         }
+        let pressedAt = CACurrentMediaTime()
         ControlsTab.executeAction(id)
-        if triggerPhase == .down { HoldToCycle.shortcutTriggered(self) }
+        if triggerPhase == .down && !isARepeat { HoldToCycle.shortcutTriggered(self, pressedAt) }
     }
 
     static func resetForTests() {

@@ -131,7 +131,7 @@ class KeyRepeatTimer {
 class HoldToCycle {
     static var triggered = [String]()
     static var holding = false
-    static func shortcutTriggered(_ shortcut: ATShortcut) { triggered.append(shortcut.id) }
+    static func shortcutTriggered(_ shortcut: ATShortcut, _ pressedAt: CFTimeInterval) { triggered.append(shortcut.id) }
     static func ownsRepeat(of shortcut: ATShortcut) -> Bool { holding && shortcut.id.hasPrefix("nextWindowShortcut") }
 }
 
