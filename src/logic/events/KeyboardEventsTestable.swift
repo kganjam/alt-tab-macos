@@ -86,6 +86,7 @@ func handleKeyboardEvent(_ globalId: Int?, _ shortcutState: ShortcutState?, _ ke
     if let globalId, let shortcutState {
         let shortcut = KeyboardEventsTestable.globalShortcutsIds.first { $0.value == globalId }
         Windows.noteAltTabShortcutInput(label: "\(shortcut?.key ?? "?")-\(shortcutState)")
+        if shortcutState == .up { HoldToCycle.hotkeyReleased() }
     }
     let someShortcutTriggered = triggerMatchingShortcuts(globalId, shortcutState, keyCode, modifiers, isARepeat)
     let holdModifierStillDown = KeyboardEventsTestable.activeHoldModifierIsDown(modifiers)

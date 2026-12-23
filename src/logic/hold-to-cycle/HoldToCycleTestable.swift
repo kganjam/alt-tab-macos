@@ -34,15 +34,22 @@ struct HoldToCycleCurve {
 }
 
 class HoldToCycleTestable {
-    static let maxLateMs = 150.0
+    static let maxLateMs = 80.0
+    static let settleMs = 30.0
     static let toleranceMs = 5.0
 
     /// A step needs proof that the key stayed down since its press, which reading it "down" now is not:
     /// on 2026-12-22 three fast taps during a 500ms main-thread stall read as one hold (the timer ran before
-    /// the queued key-ups and saw a later tap's key down) and stepped a window too far. So no key may have
-    /// gone up and no modifier may have changed since the press, and a late timer proves nothing.
-    static func holdIsUnbroken(heldMs: Double, lateMs: Double, msSinceKeyUp: Double, msSinceModifierChange: Double) -> Bool {
-        lateMs <= maxLateMs && msSinceKeyUp >= heldMs - toleranceMs && msSinceModifierChange >= heldMs - toleranceMs
+    /// the queued key-ups and saw a later tap's key down) and stepped a window too far. So a timer that runs
+    /// more than `maxLateMs` late first waits `settleMs` for the queued key events (`needsSettling`), and no
+    /// step runs once a hotkey release was seen, a key went up or a modifier changed since the press.
+    /// The key-up clock is WindowServer's: it misses some hotkey keys (a remapper's F17), so it only adds to the rest.
+    static func holdIsUnbroken(heldMs: Double, sawRelease: Bool, msSinceKeyUp: Double, msSinceModifierChange: Double) -> Bool {
+        !sawRelease && msSinceKeyUp >= heldMs - toleranceMs && msSinceModifierChange >= heldMs - toleranceMs
+    }
+
+    static func needsSettling(lateMs: Double) -> Bool {
+        lateMs > maxLateMs
     }
 
     /// Which way a hold cycles, from the keys that are down right now; nil ends the hold.

@@ -45,17 +45,21 @@ final class HoldToCycleTests: XCTestCase {
     }
 
     func testAStepNeedsAnUnbrokenHold() throws {
-        XCTAssertTrue(HoldToCycleTestable.holdIsUnbroken(heldMs: 250, lateMs: 1, msSinceKeyUp: 900, msSinceModifierChange: 400))
+        XCTAssertTrue(HoldToCycleTestable.holdIsUnbroken(heldMs: 250, sawRelease: false, msSinceKeyUp: 900, msSinceModifierChange: 400))
         // ⇧ went down for a backward hold: the modifier change is the press itself
-        XCTAssertTrue(HoldToCycleTestable.holdIsUnbroken(heldMs: 250, lateMs: 1, msSinceKeyUp: 900, msSinceModifierChange: 250.4))
+        XCTAssertTrue(HoldToCycleTestable.holdIsUnbroken(heldMs: 250, sawRelease: false, msSinceKeyUp: 900, msSinceModifierChange: 250.4))
+        XCTAssertFalse(HoldToCycleTestable.holdIsUnbroken(heldMs: 260, sawRelease: true, msSinceKeyUp: 5000, msSinceModifierChange: 2300))
+        XCTAssertFalse(HoldToCycleTestable.holdIsUnbroken(heldMs: 260, sawRelease: false, msSinceKeyUp: 60, msSinceModifierChange: 2300))
+        XCTAssertFalse(HoldToCycleTestable.holdIsUnbroken(heldMs: 260, sawRelease: false, msSinceKeyUp: 5000, msSinceModifierChange: 100))
     }
 
-    // 2026-12-22 18:22:54: ⇥ pressed, then released and tapped twice more while the main thread was stalled 500ms
-    func testFastTapsDuringAStallAreNotAHold() throws {
-        XCTAssertFalse(HoldToCycleTestable.holdIsUnbroken(heldMs: 499, lateMs: 249, msSinceKeyUp: 60, msSinceModifierChange: 2300))
-        XCTAssertFalse(HoldToCycleTestable.holdIsUnbroken(heldMs: 499, lateMs: 249, msSinceKeyUp: 5000, msSinceModifierChange: 2300))
-        XCTAssertFalse(HoldToCycleTestable.holdIsUnbroken(heldMs: 260, lateMs: 10, msSinceKeyUp: 60, msSinceModifierChange: 2300))
-        XCTAssertFalse(HoldToCycleTestable.holdIsUnbroken(heldMs: 260, lateMs: 10, msSinceKeyUp: 5000, msSinceModifierChange: 100))
+    // 2026-12-22 18:22:54: ⇥ tapped three times during a 500ms main-thread stall; the timer ran 249ms late, before the queued key-ups.
+    // 18:39:20: a real hold met a 306ms stall after 13 steps, and must go on once the (empty) queue had its turn
+    func testALateTimerLetsQueuedKeyEventsGoFirst() throws {
+        XCTAssertTrue(HoldToCycleTestable.needsSettling(lateMs: 249))
+        XCTAssertTrue(HoldToCycleTestable.needsSettling(lateMs: 306))
+        XCTAssertFalse(HoldToCycleTestable.needsSettling(lateMs: 12))
+        XCTAssertTrue(HoldToCycleTestable.holdIsUnbroken(heldMs: 2268, sawRelease: false, msSinceKeyUp: 3797, msSinceModifierChange: 3797))
     }
 
     private func simulatedStepTimes(_ curve: HoldToCycleCurve, holdMs: Double) -> [Double] {

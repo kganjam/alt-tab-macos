@@ -243,19 +243,24 @@ final class KeyboardEventsUtilsTests: XCTestCase {
         handleKeyboardEvent(nil, nil, nil, [.option], false)
         handleKeyboardEvent(KeyboardEventsTestable.globalShortcutsIds["nextWindowShortcut"], .down, nil, nil, false)
         XCTAssertEqual(HoldToCycle.triggered, ["nextWindowShortcut"])
+        XCTAssertEqual(HoldToCycle.releases, 0)
         HoldToCycle.holding = true
         XCTAssertTrue(handleKeyboardEvent(nil, nil, UInt32(kVK_Tab), [.option], true))
         XCTAssertEqual(ControlsTab.shortcutsActionsTriggered, ["nextWindowShortcut"])
         HoldToCycle.holding = false
         XCTAssertTrue(handleKeyboardEvent(nil, nil, UInt32(kVK_Tab), [.option], true))
         XCTAssertEqual(ControlsTab.shortcutsActionsTriggered, ["nextWindowShortcut", "nextWindowShortcut"])
+        handleKeyboardEvent(KeyboardEventsTestable.globalShortcutsIds["nextWindowShortcut"], .up, nil, nil, false)
+        XCTAssertEqual(HoldToCycle.releases, 1)
         ModifierFlags.current = []
         handleKeyboardEvent(nil, nil, nil, [], false)
         XCTAssertEqual(HoldToCycle.triggered, ["nextWindowShortcut"])
+        XCTAssertEqual(HoldToCycle.releases, 1)
     }
 
     private func resetState() {
         HoldToCycle.triggered = []
+        HoldToCycle.releases = 0
         HoldToCycle.holding = false
         App.app.appIsBeingUsed = false
         App.app.shortcutIndex = 0

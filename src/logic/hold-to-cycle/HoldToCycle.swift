@@ -5,13 +5,15 @@ import ShortcutRecorder
 /// Carbon hotkeys (⌘⇥, ⌘`) fire once per press and never auto-repeat, so the repeat has to be ours.
 /// Key-up events can be lost or reordered, and a repeat that trusted them kept cycling with only the hold
 /// modifier down (REL-075). So a hold never relies on them: every step first reads the keys from the hardware,
-/// and checks there that nothing was released since the press (`HoldToCycleTestable.holdIsUnbroken`).
+/// and nothing may have been released since the press (`HoldToCycleTestable.holdIsUnbroken`). Releases only ever
+/// end a hold early; a missing one cannot keep it running.
 class HoldToCycle {
     static private(set) var isStepping = false
     private static var direction: HoldToCycleDirection?
     private static var downAt = CFTimeInterval(0)
     private static var dueAt = CFTimeInterval(0)
     private static var steps = 0
+    private static var sawRelease = false
     private static let timer = makeTimer()
 
     /// A next/previous-window shortcut just ran from a key press (not a system key repeat, which would restart
@@ -27,6 +29,12 @@ class HoldToCycle {
         direction != nil && isCycleShortcut(shortcut)
     }
 
+    /// A next-window hotkey went up. That alone ends nothing (the next step reads the keys), but the hold it
+    /// belonged to is over: keys that are down again are a new press
+    static func hotkeyReleased() {
+        sawRelease = direction != nil
+    }
+
     static func stop(_ reason: String) {
         guard direction != nil else { return }
         direction = nil
@@ -39,6 +47,7 @@ class HoldToCycle {
         direction = newDirection
         downAt = pressedAt
         steps = 0
+        sawRelease = false
         arm()
     }
 
@@ -57,19 +66,28 @@ class HoldToCycle {
         guard let direction else { return }
         let lateMs = (CACurrentMediaTime() - dueAt) * 1000
         guard lateMs >= -2 else { schedule(-lateMs); return }
+        guard !HoldToCycleTestable.needsSettling(lateMs: lateMs) else { settle(lateMs); return }
         guard RuntimeFlags.holdToCycleEnabled, let live = liveDirection() else { stop("released"); return }
-        guard live == direction, holdIsUnbroken(lateMs) else { begin(live); return }
+        guard live == direction, holdIsUnbroken() else { begin(live); return }
         guard step(direction) else { stop("end of list"); return }
         steps += 1
         Diagnostics.log("HOLDCYCLE", "step=\(steps) direction=\(direction) held=\(Int(heldMs()))ms")
         arm()
     }
 
+    /// The main thread was stalled, so key events of that time may still be queued. They go first: a release
+    /// marks the hold broken, a press restarts it. A hold that really lasted then goes on at its pace
+    private static func settle(_ lateMs: Double) {
+        Diagnostics.log("HOLDCYCLE", "late=\(Int(lateMs))ms held=\(Int(heldMs()))ms steps=\(steps): queued key events go first")
+        dueAt = CACurrentMediaTime() + HoldToCycleTestable.settleMs / 1000
+        schedule(HoldToCycleTestable.settleMs)
+    }
+
     /// When it is broken, the keys that are down now start a new hold: nothing repeats until that one is long enough
-    private static func holdIsUnbroken(_ lateMs: Double) -> Bool {
+    private static func holdIsUnbroken() -> Bool {
         let (held, sinceKeyUp, sinceModifierChange) = (heldMs(), msSince(.keyUp), msSince(.flagsChanged))
-        let unbroken = HoldToCycleTestable.holdIsUnbroken(heldMs: held, lateMs: lateMs, msSinceKeyUp: sinceKeyUp, msSinceModifierChange: sinceModifierChange)
-        if !unbroken { Diagnostics.log("HOLDCYCLE", "restart: hold not continuous held=\(Int(held))ms late=\(Int(lateMs))ms keyUpAgo=\(Int(sinceKeyUp))ms modifiersAgo=\(Int(sinceModifierChange))ms steps=\(steps)") }
+        let unbroken = HoldToCycleTestable.holdIsUnbroken(heldMs: held, sawRelease: sawRelease, msSinceKeyUp: sinceKeyUp, msSinceModifierChange: sinceModifierChange)
+        if !unbroken { Diagnostics.log("HOLDCYCLE", "restart: hold not continuous held=\(Int(held))ms sawRelease=\(sawRelease) keyUpAgo=\(Int(sinceKeyUp))ms modifiersAgo=\(Int(sinceModifierChange))ms steps=\(steps)") }
         return unbroken
     }
 
