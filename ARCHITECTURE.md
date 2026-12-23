@@ -183,9 +183,9 @@ level-gated. Set the level with:
   `install` only for shim/Pods/entitlements changes. (See `AGENTS.md`.)
 - **Compile check (CI-style):**
   `xcodebuild -workspace alt-tab-macos.xcworkspace -scheme Debug -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build`
-- **Unit tests (24, pure-logic):**
+- **Unit tests (pure-logic):**
   `xcodebuild test -workspace alt-tab-macos.xcworkspace -scheme Test -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO`
-  Cover Appearance, shortcut recorder, keyboard-events utils, search acronyms.
+  Cover Appearance, shortcut recorder, keyboard-events utils, search acronyms, hold-to-cycle pacing.
   They do **not** cover focus/capture — those are validated by the eval harness.
 - **Profiling:** `ai/profile.sh` (Time Profiler / tracing).
 

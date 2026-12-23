@@ -9,6 +9,10 @@ let modifierFlags: [String: CGEventFlags] = ["cmd": .maskCommand, "shift": .mask
 let source = CGEventSource(stateID: .hidSystemState)
 var flags = CGEventFlags()
 setvbuf(stdout, nil, _IOLBF, 0)
+guard CGPreflightPostEventAccess() else {
+    fputs("post-key-script: this process may not post key events. Grant Accessibility to the app that runs it (e.g. the terminal).\n", stderr)
+    exit(3)
+}
 
 func post(_ name: String, _ down: Bool) {
     guard let keyCode = keyCodes[name], let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: down) else { return }

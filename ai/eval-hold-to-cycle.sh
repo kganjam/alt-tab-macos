@@ -55,8 +55,10 @@ import re, sys
 scenario, events_path, log_path, min_hold_ms, max_per_sec, key = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), float(sys.argv[5]), sys.argv[6]
 events = {name: int(ms) for ms, name in (line.split() for line in open(events_path))}
 start, end = events["cmd+"], max(events.values()) + 2000
-steps, stops = [], []
+steps, stops, presses = [], [], 0
 for line in open(log_path, errors="replace"):
+    press = re.search(r"\[DIAG KEYEVENT\].*utcMs=(\d+).*hotkey nextWindowShortcut\d* down", line)
+    if press and start <= int(press.group(1)) <= end: presses += 1
     match = re.search(r"\[DIAG HOLDCYCLE\].*utcMs=(\d+).*? (step=(\d+) direction=(\w+)|stop reason=(.*?) steps=(\d+))", line)
     if not match or not start <= int(match.group(1)) <= end: continue
     if match.group(3): steps.append((int(match.group(1)), match.group(4)))
@@ -65,6 +67,7 @@ problems = []
 def expect(ok, message):
     if not ok: problems.append(message)
 slack = 60
+expect(presses > 0, "AltTab logged no next-window hotkey press: the synthetic keys did not reach it")
 if scenario in ("tap", "short"):
     expect(not steps, f"{len(steps)} repeat steps without a long enough hold")
 if scenario == "hold":

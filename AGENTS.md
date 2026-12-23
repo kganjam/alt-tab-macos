@@ -29,6 +29,9 @@ original project, see **`UPSTREAM.md`**. Subsystems and where they live:
   `src/logic/WindowGroups.swift`, `RuntimeFlags.windowGroupAttribute` /
   `windowAttributesFiles` / `holdKeyIsFn`, `ATShortcut.requiresFn`. User docs:
   `docs/introduction.md` ("Window groups and fn as a hold key"). Log tag `GROUP`.
+- Shortcuts & key repeat: `src/logic/ATShortcut.swift`, `src/logic/events/KeyboardEvents*.swift`,
+  `src/logic/hold-to-cycle/` (holding ⌘⇥ / ⌘` keeps cycling at an accelerating pace; it polls the
+  physical key before each step — see REL-075/REL-117; tunables `holdToCycle*` in `RuntimeFlags`).
 - Preferences / runtime flags: `src/logic/Preferences.swift` (`Preferences`, `RuntimeFlags`).
 - Eval harness & release gate: `ai/eval-*.sh`, `experiments/release-issue-monitor.md`,
   `experiments/release-risk-code-review.md`, `experiments/focus-hypotheses.md`,
