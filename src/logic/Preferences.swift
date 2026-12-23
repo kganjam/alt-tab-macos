@@ -84,6 +84,7 @@ class Preferences {
             "bgThumbnailOverloadProbeTimeoutMs": "25000",
             "bgThumbnailDisplayOffHoldEnabled": "true",
             "zOrderDegradedRecoveryEnabled": "true",
+            "axCgWindowReconcileEnabled": "true",
             "bgThumbnailCoherenceEnabled": "true",
             "axWindowGeometryThrottleMs": "500",
             "focusOverlayCaptureEnabled": "true",
@@ -675,6 +676,12 @@ enum RuntimeFlags {
     // the CGS order request is silently dropped. Scoped to cross-app blockers so
     // it can't dismiss a same-app child popup.
     static var zOrderDegradedRecoveryEnabled: Bool { bool("zOrderDegradedRecoveryEnabled", default: true) }
+    // When the brute-force AX window scan times out (slow/degraded AX, e.g.
+    // Parallels Coherence), reconcile against CGWindowList and run a targeted
+    // extended scan to recover on-screen windows AX under-reported (observed:
+    // OneNote exposing only 1 of 3 windows). Recovered windows get a real AX
+    // element, so they behave like any other.
+    static var axCgWindowReconcileEnabled: Bool { bool("axCgWindowReconcileEnabled", default: true) }
     static var bgThumbnailCoherenceEnabled: Bool { bool("bgThumbnailCoherenceEnabled", default: true) }
     // Trailing-edge coalescing interval for the high-frequency AX window
     // move/resize notification storm (a live drag/resize fires these at the

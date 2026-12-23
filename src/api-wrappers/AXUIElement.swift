@@ -130,8 +130,44 @@ extension AXUIElement {
     /// with only brute-force approach: we miss windows when the app launches (e.g. launch Note.app: first window is not found by brute-force)
     func allWindows(_ pid: pid_t) throws -> [AXUIElement] {
         let aWindows = try windows()
-        let bWindows = Self.windowsByBruteForce(pid)
-        return Array(Set(aWindows + bWindows))
+        let (bWindows, bTimedOut) = Self.windowsByBruteForce(pid)
+        var combined = Array(Set(aWindows + bWindows))
+        // Robustness: the brute-force scan is capped (100ms). Slow AX — notably
+        // Parallels Coherence guest windows, and any degraded AX bridge — can time
+        // out before every window is reached, so AltTab silently MISSES windows
+        // that exist (observed: OneNote exposing only 1 of 3 windows). Only when
+        // the scan timed out, reconcile against the OS's own on-screen window list:
+        // if CGWindowList shows standard windows for this pid that AX didn't
+        // surface, run a longer, targeted scan that stops the instant those
+        // specific windows are found. Recovered windows carry a real AX element
+        // (same remote-token path), so they are fully functional, not CG-only stubs.
+        if RuntimeFlags.axCgWindowReconcileEnabled {
+            let axWids = Set(combined.compactMap { try? $0.cgWindowId() })
+            let onscreen = Self.onScreenStandardWids(pid: pid)
+            let missing = onscreen.subtracting(axWids)
+            if !missing.isEmpty {
+                let (extra, _) = Self.windowsByBruteForce(pid, timeoutMs: 400, stopWhenFound: missing)
+                let extraWids = Set(extra.compactMap { try? $0.cgWindowId() })
+                let recovered = missing.intersection(extraWids)
+                Diagnostics.log("AXRECON", "pid=\(pid) axFound=\(axWids.count) cgOnscreen=\(onscreen.count) missing=\(missing.sorted()) bTimedOut=\(bTimedOut) extendedScanWids=\(extraWids.sorted()) recovered=\(recovered.sorted())")
+                combined = Array(Set(combined + extra))
+            }
+        }
+        return combined
+    }
+
+    /// On-screen, layer-0 (standard) window ids owned by `pid`, straight from
+    /// WindowServer — the ground truth AltTab reconciles its AX view against.
+    private static func onScreenStandardWids(pid: pid_t) -> Set<CGWindowID> {
+        guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
+        var wids = Set<CGWindowID>()
+        for w in info {
+            guard (w[kCGWindowLayer as String] as? Int) == 0,
+                  (w[kCGWindowOwnerPID as String] as? pid_t) == pid,
+                  let wid = w[kCGWindowNumber as String] as? CGWindowID else { continue }
+            wids.insert(wid)
+        }
+        return wids
     }
 
     /// doesn't return windows on other Spaces
@@ -149,8 +185,12 @@ extension AXUIElement {
         return []
     }
 
-    /// brute-force getting the windows of a process by iterating over AXUIElementID one by one
-    private static func windowsByBruteForce(_ pid: pid_t) -> [AXUIElement] {
+    /// brute-force getting the windows of a process by iterating over AXUIElementID one by one.
+    /// Returns the found windows and whether it stopped early on the time budget
+    /// (`timedOut`), so the caller can tell "found everything" from "ran out of
+    /// time and may have missed some". `stopWhenFound` lets a targeted re-scan
+    /// exit the instant a specific set of wids has been recovered.
+    private static func windowsByBruteForce(_ pid: pid_t, timeoutMs: Int = 100, stopWhenFound: Set<CGWindowID>? = nil) -> (windows: [AXUIElement], timedOut: Bool) {
         // we use this to call _AXUIElementCreateWithRemoteToken; we reuse the object for performance
         // tests showed that this remoteToken is 20 bytes: 4 + 4 + 4 + 8; the order of bytes matters
         var remoteToken = Data(count: 20)
@@ -158,6 +198,7 @@ extension AXUIElement {
         remoteToken.replaceSubrange(4..<8, with: withUnsafeBytes(of: Int32(0)) { Data($0) })
         remoteToken.replaceSubrange(8..<12, with: withUnsafeBytes(of: Int32(0x636f636f)) { Data($0) })
         var axWindows = [AXUIElement]()
+        var found = Set<CGWindowID>()
         // we iterate to 1000 as a tradeoff between performance, and missing windows of long-lived processes
         // different apps can take widely different time for this to complete. We stop iterating if we time out
         let timer = LightweightTimer()
@@ -167,12 +208,16 @@ extension AXUIElement {
                let subrole = try? axUiElement.attributes([kAXSubroleAttribute]).subrole,
                [kAXStandardWindowSubrole, kAXDialogSubrole].contains(subrole) {
                 axWindows.append(axUiElement)
+                if let stopWhenFound, let wid = try? axUiElement.cgWindowId() {
+                    found.insert(wid)
+                    if found.isSuperset(of: stopWhenFound) { return (axWindows, false) }
+                }
             }
-            if timer.hasElapsed(milliseconds: 100) {
-                return axWindows
+            if timer.hasElapsed(milliseconds: Double(timeoutMs)) {
+                return (axWindows, true)
             }
         }
-        return axWindows
+        return (axWindows, false)
     }
 }
 
