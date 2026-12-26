@@ -2583,6 +2583,12 @@ class Windows {
         return shouldDisplay(window) ? window : nil
     }
 
+    static func hoveredWindow() -> Window? {
+        guard let hoveredWindowIndex, list.indices.contains(hoveredWindowIndex) else { return nil }
+        let window = list[hoveredWindowIndex]
+        return shouldDisplay(window) ? window : nil
+    }
+
     static func setInitialSelectedAndHoveredWindowIndex() {
         let oldIndex = selectedWindowIndex
         selectedWindowIndex = 0

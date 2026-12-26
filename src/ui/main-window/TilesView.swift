@@ -19,7 +19,7 @@ class TilesView {
     static var contentView: EffectView!
     static var searchField = NSSearchField(frame: .zero)
     static var noWindowLabel = NSTextField(labelWithString: NSLocalizedString("No Window", comment: ""))
-    /// The selected window's title in full; the tiles truncate theirs.
+    /// The full title of the window under the mouse, else of the selected one; the tiles truncate theirs.
     private static let selectedTitle = TileTitleView(font: Appearance.selectedTitleFont)
     private static let selectedTitleBottomPadding = CGFloat(8)
     private(set) static var searchMode: SearchMode = .off
@@ -539,7 +539,7 @@ class TilesView {
     }
 
     private static func updateSelectedTitle() {
-        let title = Windows.selectedWindow().map { TileView.title($0) } ?? ""
+        let title = (Windows.hoveredWindow() ?? Windows.selectedWindow()).map { TileView.title($0) } ?? ""
         guard selectedTitle.stringValue != title else { return }
         selectedTitle.stringValue = title
     }
