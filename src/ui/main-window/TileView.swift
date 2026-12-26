@@ -12,8 +12,8 @@ class TileView: FlippedView {
     var statusIcons = StatusIconsView()
     var dockLabelIcon = TileFontIconView(badgeSize: TileFontIconView.badgeBaseSize(forIconSize: TileView.iconSize().width))
     var windowlessAppIndicator = WindowlessAppIndicator(tooltip: TileView.noOpenWindowToolTip)
-    private var fullTitle = ""
-    private var fullTitleWidth = CGFloat(0)
+    private(set) var fullTitle = ""
+    private(set) var fullTitleWidth = CGFloat(0)
 
     var mouseUpCallback: (() -> Void)!
     var mouseMovedCallback: (() -> Void)!
@@ -228,7 +228,7 @@ class TileView: FlippedView {
                 thumbnail.updateContents(.cgImage(element.icon), TileView.thumbnailFrameSize(element), .resizeAspect)
             }
         }
-        let title = getAppOrAndWindowTitle()
+        let title = TileView.title(element)
         let labelChanged = label.stringValue != title
         if labelChanged {
             label.stringValue = title
@@ -500,9 +500,9 @@ class TileView: FlippedView {
         return (appIcon.frame.maxY - windowlessAppIndicator.frame.height + verticalOffset).rounded()
     }
 
-    private func getAppOrAndWindowTitle() -> String {
-        let appName = window_?.application.localizedName
-        let windowTitle = window_?.title
+    static func title(_ window: Window) -> String {
+        let appName = window.application.localizedName
+        let windowTitle = window.title
         if Preferences.onlyShowApplications() || Preferences.showTitles == .appName {
             return appName ?? ""
         } else if Preferences.showTitles == .appNameAndWindowTitle {

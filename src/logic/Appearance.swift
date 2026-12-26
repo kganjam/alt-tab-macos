@@ -13,6 +13,7 @@ class Appearance {
     static var iconSize = CGFloat(1000)
     static var fontHeight = CGFloat(3)
     static var font = NSFont.systemFont(ofSize: fontHeight)
+    static var selectedTitleFont = NSFont.systemFont(ofSize: fontHeight)
     static var windowMinWidthInRow = CGFloat(1000)
     static var windowMaxWidthInRow = CGFloat(1000)
 
@@ -188,6 +189,7 @@ class Appearance {
         } else {
             font = NSFont.systemFont(ofSize: fontHeight)
         }
+        selectedTitleFont = NSFont.systemFont(ofSize: fontHeight + 2, weight: .semibold)
     }
 
     private static func lightTheme() {

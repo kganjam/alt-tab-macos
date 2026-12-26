@@ -131,6 +131,7 @@ class Preferences {
             "nativeFocusClickFallbackDelayMs": "60",
             "inputCaptureWatchdogMs": "15000",
             "inputCapturePassthroughMs": "3000",
+            "showSelectedWindowTitle": "true",
             "holdToCycleEnabled": "true",
             "holdToCycleMinHoldMs": "250",
             "holdToCycleRampMs": "1000",
@@ -572,6 +573,8 @@ enum RuntimeFlags {
     static var nativeFocusClickFallbackDelayMs: Int { int("nativeFocusClickFallbackDelayMs", default: 60) }
     static var inputCaptureWatchdogMs: Int { int("inputCaptureWatchdogMs", default: 15000) }
     static var inputCapturePassthroughMs: Int { int("inputCapturePassthroughMs", default: 3000) }
+    // The line above the tiles with the selected window's title in full (`TilesView.selectedTitle`).
+    static var showSelectedWindowTitle: Bool { bool("showSelectedWindowTitle", default: true) }
     // Hold-to-cycle: keeping the next/previous-window shortcut down (⌘⇥, ⌘`, or with ⇧ to go backwards)
     // keeps cycling. Nothing repeats until the key has been down `holdToCycleMinHoldMs`; the pace then climbs
     // from `holdToCycleStartPerSec` to `holdToCycleMaxPerSec` windows per second over `holdToCycleRampMs`.

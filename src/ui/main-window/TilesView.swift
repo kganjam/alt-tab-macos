@@ -19,6 +19,9 @@ class TilesView {
     static var contentView: EffectView!
     static var searchField = NSSearchField(frame: .zero)
     static var noWindowLabel = NSTextField(labelWithString: NSLocalizedString("No Window", comment: ""))
+    /// The selected window's title in full; the tiles truncate theirs.
+    private static let selectedTitle = TileTitleView(font: Appearance.selectedTitleFont)
+    private static let selectedTitleBottomPadding = CGFloat(8)
     private(set) static var searchMode: SearchMode = .off
     static var rows = [[TileView]]()
     private static var lastRowSignature = [Int]()
@@ -36,6 +39,7 @@ class TilesView {
         guard !initialized else { return }
         configureSearchField()
         configureNoWindowLabel()
+        configureSelectedTitle()
         updateBackgroundView()
         // TODO: think about this optimization more
         (1...20).forEach { _ in TilesView.recycledViews.append(TileView()) }
@@ -131,6 +135,11 @@ class TilesView {
         noWindowLabel.font = .systemFont(ofSize: 13)
         noWindowLabel.alignment = .center
         noWindowLabel.isHidden = true
+    }
+
+    private static func configureSelectedTitle() {
+        selectedTitle.alignment = .center
+        selectedTitle.usesSingleLineMode = true
     }
 
     private static func configureSearchField() {
@@ -235,6 +244,7 @@ class TilesView {
         contentView.addSubview(searchField)
         contentView.addSubview(scrollView)
         contentView.addSubview(noWindowLabel)
+        contentView.addSubview(selectedTitle)
     }
 
     static func reset() {
@@ -263,6 +273,7 @@ class TilesView {
     }
 
     static func highlight(_ indexInRecycledViews: Int) {
+        updateSelectedTitle()
         guard indexInRecycledViews >= 0, indexInRecycledViews < recycledViews.count else { return }
         let view = recycledViews[indexInRecycledViews]
         view.indexInRecycledViews = indexInRecycledViews
@@ -476,11 +487,13 @@ class TilesView {
         let heightMax = max(0, TilesPanel.maxThumbnailsHeight() - searchReservedHeight)
         let minSearchWidth = min(widthMax, 320)
         let minWidth = min(widthMax, 320)
-        TilesView.thumbnailsWidth = max(min(maxX, widthMax), searchMode == .off ? (maxX == 0 ? minWidth : 0) : minWidth)
+        TilesView.thumbnailsWidth = max(min(maxX, widthMax), min(selectedTitleMinWidth(), widthMax), searchMode == .off ? (maxX == 0 ? minWidth : 0) : minWidth)
         TilesView.thumbnailsHeight = min(maxY, heightMax)
         let appIconsBottomViewportPadding = appIconsBottomViewportPadding(maxY, heightMax, labelHeight)
         let frameWidth = TilesView.thumbnailsWidth + Appearance.windowPadding * 2
-        var frameHeight = TilesView.thumbnailsHeight + Appearance.windowPadding * 2 + searchReservedHeight
+        // the selected title makes the panel taller instead of taking height from the tiles: a full grid already
+        // uses all of `heightMax`, so it would get a scrollbar, or a smaller size in auto
+        var frameHeight = TilesView.thumbnailsHeight + Appearance.windowPadding * 2 + searchReservedHeight + selectedTitleReservedHeight()
         let originX = Appearance.windowPadding
         var originY = Appearance.windowPadding
         if Preferences.appearanceStyle == .appIcons {
@@ -493,6 +506,7 @@ class TilesView {
         scrollView.frame.size = NSSize(width: TilesView.thumbnailsWidth, height: scrollHeight)
         scrollView.frame.origin = CGPoint(x: originX, y: originY + appIconsBottomViewportPadding * 2)
         scrollView.contentView.frame.size = scrollView.frame.size
+        layoutSelectedTitle()
         searchField.isHidden = searchMode == .off
         if searchMode != .off {
             let searchWidth = minSearchWidth
@@ -504,7 +518,8 @@ class TilesView {
             let croppedWidth = max(0, TilesView.thumbnailsWidth - maxX)
             scrollView.documentView!.subviews.forEach { $0.frame.origin.x -= croppedWidth }
         }
-        scrollView.documentView!.frame.size = NSSize(width: maxX, height: maxY)
+        // as wide as the viewport: tiles centered in a panel wider than the grid must stay inside, to be drawn and clicked
+        scrollView.documentView!.frame.size = NSSize(width: max(maxX, TilesView.thumbnailsWidth), height: maxY)
         let docSize = scrollView.documentView!.frame.size
         thumbnailOverView.frame = CGRect(origin: .zero, size: docSize)
         thumbnailUnderLayer.frame = CGRect(origin: .zero, size: docSize)
@@ -516,6 +531,44 @@ class TilesView {
             let labelY = scrollView.frame.origin.y + (scrollView.frame.height - noWindowLabel.frame.height) * 0.5
             noWindowLabel.frame.origin = CGPoint(x: labelX, y: labelY)
         }
+    }
+
+    /// App icons already shows the selected window's title, under its icon.
+    private static func showsSelectedTitle() -> Bool {
+        RuntimeFlags.showSelectedWindowTitle && Preferences.appearanceStyle != .appIcons
+    }
+
+    private static func updateSelectedTitle() {
+        let title = Windows.selectedWindow().map { TileView.title($0) } ?? ""
+        guard selectedTitle.stringValue != title else { return }
+        selectedTitle.stringValue = title
+    }
+
+    private static func layoutSelectedTitle() {
+        selectedTitle.isHidden = !showsSelectedTitle()
+        guard !selectedTitle.isHidden else { return }
+        if selectedTitle.font != Appearance.selectedTitleFont { selectedTitle.font = Appearance.selectedTitleFont }
+        if selectedTitle.textColor != Appearance.fontColor { selectedTitle.textColor = Appearance.fontColor }
+        selectedTitle.updateTruncationModeIfNeeded()
+        selectedTitle.frame = CGRect(x: scrollView.frame.minX, y: scrollView.frame.maxY + selectedTitleBottomPadding, width: TilesView.thumbnailsWidth, height: selectedTitleHeight())
+    }
+
+    /// From the font, not from the text: a title with taller fallback glyphs (emoji, CJK) must not resize the panel.
+    private static func selectedTitleHeight() -> CGFloat {
+        let font = Appearance.selectedTitleFont
+        return ceil(font.ascender - font.descender + font.leading) + 2
+    }
+
+    private static func selectedTitleReservedHeight() -> CGFloat {
+        showsSelectedTitle() ? selectedTitleHeight() + selectedTitleBottomPadding : 0
+    }
+
+    /// Room for the longest title in the panel, so that few or narrow tiles don't truncate it, and the panel keeps
+    /// its width while the selection moves. The steps absorb small title changes (e.g. a spinner character).
+    private static func selectedTitleMinWidth() -> CGFloat {
+        guard showsSelectedTitle(), let widest = rows.joined().max(by: { $0.fullTitleWidth < $1.fullTitleWidth }) else { return 0 }
+        let width = (widest.fullTitle as NSString).size(withAttributes: [.font: Appearance.selectedTitleFont]).width
+        return ((width + 20) / 50).rounded(.up) * 50
     }
 
     private static func searchBarHeight() -> CGFloat {
@@ -548,6 +601,7 @@ class TilesView {
         if Windows.selectedWindow() != nil {
             TilesView.highlight(Windows.selectedWindowIndex)
         } else {
+            updateSelectedTitle()
             thumbnailUnderLayer.updateHighlight(focusedView: nil, hoveredView: nil)
             thumbnailOverView.hideWindowControls()
         }
