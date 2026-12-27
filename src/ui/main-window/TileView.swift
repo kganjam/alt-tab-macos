@@ -8,6 +8,8 @@ class TileView: FlippedView {
     var window_: Window?
     var thumbnail = LightImageLayer(withTransparencyChecks: true)
     var appIcon = LightImageLayer()
+    /// Around the thumbnail, in the color of the window's `windowColorAttribute`; the selection's border is the cell's.
+    private let colorOutline = noAnimation { CALayer() }
     var label = TileTitleView(font: Appearance.font)
     var statusIcons = StatusIconsView()
     var dockLabelIcon = TileFontIconView(badgeSize: TileFontIconView.badgeBaseSize(forIconSize: TileView.iconSize().width))
@@ -110,6 +112,10 @@ class TileView: FlippedView {
             label.isHidden = true
         } else if Preferences.appearanceStyle == .thumbnails {
             layer!.addSublayer(thumbnail)
+            colorOutline.delegate = NoAnimationDelegate.shared
+            colorOutline.borderWidth = 3
+            colorOutline.cornerRadius = 4
+            layer!.addSublayer(colorOutline)
             addSubviews([label, statusIcons])
             setSubviewAbove(windowlessAppIndicator)
         } else {
@@ -242,7 +248,8 @@ class TileView: FlippedView {
             if element.isOnAllSpaces || (spaceIndex != nil && spaceIndex! > 30) {
                 statusIcons.setSpaceStar()
             } else if let spaceIndex {
-                statusIcons.setSpaceNumber(spaceIndex)
+                // the Desktop's own number, as in the side pane, if a file gives one: macOS renumbers them as they move
+                statusIcons.setSpaceNumber(element.spaceIds.first.flatMap { WindowAttributes.current.spaces[$0]?.number } ?? spaceIndex)
             }
         }
         updateAppIcon(element, title)
@@ -465,9 +472,18 @@ class TileView: FlippedView {
             let hHeight = max(appIcon.frame.height, TilesView.layoutCache.labelHeight)
             assignIfDifferent(&thumbnail.frame.origin, NSPoint(x: edgeInsets, y: edgeInsets + hHeight + Appearance.intraCellPadding))
             thumbnail.centerInSuperlayer(x: true)
+            updateColorOutline()
         }
         updateWindowlessAppIndicatorPosition()
         updateDockLabelIconPosition()
+    }
+
+    private func updateColorOutline() {
+        let color = WindowAttributes.color(window_?.cgWindowId)
+        assignIfDifferent(&colorOutline.isHidden, color == nil)
+        guard let color else { return }
+        colorOutline.borderColor = color.cgColor
+        colorOutline.frame = thumbnail.frame.insetBy(dx: -colorOutline.borderWidth, dy: -colorOutline.borderWidth)
     }
 
     private func updateDockLabelIconPosition() {

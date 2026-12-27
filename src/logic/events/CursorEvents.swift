@@ -8,6 +8,7 @@ class CursorEvents {
     private static var clickTapUsed = false
     private static var shouldBeEnabled: Bool!
     private static var mouseDownTarget: AnyObject?         // MAIN-thread only (set/read in click actions)
+    private static var mouseDownSideTarget: SidePane.Target?
     private static var mouseDownWindowId: CGWindowID = 0   // cgWindowId of the tile the user pressed on (0 = none)
     private static var mouseDownInsideSearchField = false  // MAIN-tap path only
     private static var clickTapDownInSearchField = false   // click-tap THREAD only
@@ -283,6 +284,7 @@ class CursorEvents {
         guard App.appIsBeingUsed else { return }  // panel closed before this ran — stale
         outsideMouseDownPassedThroughButton = nil
         mouseDownTarget = nil
+        mouseDownSideTarget = nil
         // Use the LIVE pointer position (same as the original synchronous handlers)
         // rather than re-deriving it from the event's global location — that
         // conversion was unreliable and silently put the point outside the panel.
@@ -291,6 +293,11 @@ class CursorEvents {
             App.hideUi()
             return
         }
+        rememberTargetUnderPointer()
+    }
+
+    private static func rememberTargetUnderPointer() {
+        mouseDownSideTarget = TilesView.sidePane.target(at: pointerLocationInWindow())
         mouseDownTarget = (findButtonUnderPointer() ?? findTileViewUnderPointer()) as AnyObject?
         mouseDownWindowId = (mouseDownTarget as? TileView)?.window_?.cgWindowId ?? 0
     }
@@ -330,6 +337,13 @@ class CursorEvents {
     /// when there was no press target (a dropped mousedown event). Buttons keep
     /// strict press+release semantics so a traffic-light action never misfires.
     private static func resolveLeftClickFocus(downTarget: AnyObject?, downWid: CGWindowID, lagMs: Double) {
+        let downSideTarget = mouseDownSideTarget
+        mouseDownSideTarget = nil
+        if let downSideTarget {
+            // only when released on what was pressed: a narrowing must not follow a slip onto another project
+            if TilesView.sidePane.target(at: pointerLocationInWindow()) == downSideTarget { TilesView.sidePane.perform(downSideTarget) }
+            return
+        }
         if let button = findButtonUnderPointer(), button === downTarget {
             button.onClick()
             return
@@ -372,8 +386,7 @@ class CursorEvents {
         guard isPointerInsideUi() else {
             return handleOutsideUiMouseDown("left", cgEvent)
         }
-        mouseDownTarget = (findButtonUnderPointer() ?? findTileViewUnderPointer()) as AnyObject?
-        mouseDownWindowId = (mouseDownTarget as? TileView)?.window_?.cgWindowId ?? 0
+        rememberTargetUnderPointer()
         logTapDecision("left", "down", cgEvent, absorbed: true, reason: "insideUi")
         return nil
     }
@@ -525,6 +538,7 @@ class CursorEvents {
     }
 
     private static func findTile(at windowPoint: NSPoint) -> TileView? {
+        if TilesView.sidePane.contains(windowPoint) { return nil }
         if TilesView.titlesPane.contains(windowPoint) { return TilesView.titlesPane.tile(at: windowPoint) }
         let overlay = TilesView.thumbnailOverView
         let location = overlay.convert(windowPoint, from: nil)

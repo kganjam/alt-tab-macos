@@ -39,6 +39,10 @@ class TileOverView: FlippedView {
     func updateHover() {
         guard let scrollView, !scrollView.isCurrentlyScrolling, !TilesView.titlesPane.isCurrentlyScrolling, !TilesView.hasMarkedText(), !ContextMenuEvents.isMenuOpen else { return }
         let windowLocation = TilesPanel.shared.mouseLocationOutsideOfEventStream
+        if TilesView.sidePane.hover(windowLocation) {
+            updateTarget(nil, isTitle: false)
+            return
+        }
         if TilesView.titlesPane.contains(windowLocation) {
             updateTarget(TilesView.titlesPane.tile(at: windowLocation), isTitle: true)
             return

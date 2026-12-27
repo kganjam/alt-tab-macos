@@ -131,7 +131,7 @@ extension AXUIElement {
     func allWindows(_ pid: pid_t) throws -> [AXUIElement] {
         let aWindows = try windows()
         let (bWindows, timedOut) = Self.windowsByBruteForce(pid)
-        let all = Set(aWindows + bWindows)
+        let all = Set(aWindows + bWindows + WindowTokens.windows(pid))
         guard timedOut, RuntimeFlags.axCgWindowReconcileEnabled else { return Array(all) }
         return Array(all.union(Self.windowsMissedByTimeout(pid, all)))
     }

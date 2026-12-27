@@ -2505,6 +2505,20 @@ class Windows {
         window.shouldShowTheUser = displayHideReasons(window, visibleWindowIds, false).isEmpty
     }
 
+    /// The windows that are no tiles only because of the Desktop they are on, or because the session is narrowed to a
+    /// group; the most recently used first. With a search, those it finds.
+    static func shownElsewhere() -> [Window] {
+        list.filter { window in
+            let reasons = displayHideReasons(window, nil, true)
+            return window.cgWindowId != nil && !reasons.isEmpty && reasons.allSatisfy { ["notInVisibleSpace", "notInWindowGroup"].contains($0) }
+        }.sorted { $0.lastFocusOrder < $1.lastFocusOrder }
+    }
+
+    /// The tiles there are when the session is not narrowed to a group.
+    static func shownWithoutGroups() -> [Window] {
+        list.filter { displayHideReasons($0, nil, true).allSatisfy { $0 == "notInWindowGroup" } }
+    }
+
     private static func displayHideReasons(_ window: Window, _ visibleWindowIds: Set<CGWindowID>?, _ includeSearch: Bool) -> [String] {
         var reasons = [String]()
         if let id = window.application.bundleIdentifier,

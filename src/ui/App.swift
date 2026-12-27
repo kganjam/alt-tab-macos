@@ -496,6 +496,7 @@ class App: AppCenterApplication {
             }
             hideAllTooltips()
             MainMenu.toggle(true)
+            WindowTokens.save()
         }
     }
 
@@ -881,8 +882,8 @@ class App: AppCenterApplication {
         KeyRepeatTimer.startRepeatingKeyPreviousWindow()
     }
 
-    private static var lastFocusTime: CFAbsoluteTime = 0
-    private static var lastFocusWid: CGWindowID?
+    private(set) static var lastFocusTime: CFAbsoluteTime = 0
+    private(set) static var lastFocusWid: CGWindowID?
 
     static func focusSelectedWindow(_ selectedWindow: Window?) {
         guard appIsBeingUsed else { return } // already hidden
@@ -1259,6 +1260,14 @@ class App: AppCenterApplication {
             if !Windows.updatesBeforeShowing() { hideUi(); return }
             refreshUi(true)
         }
+    }
+
+    /// The side pane narrowed the session to a group, or widened it: as when it started, the next window is selected.
+    static func showOtherGroup() {
+        guard appIsBeingUsed else { return }
+        guard Windows.updatesBeforeShowing() else { hideUi(); return }
+        Windows.setInitialSelectedAndHoveredWindowIndex()
+        refreshUi()
     }
 
     static func refreshUi(_ preserveScrollPosition: Bool = false) {

@@ -5,7 +5,7 @@ import Cocoa
 /// position into that tile, so hovering or clicking a title does what it does on the tile.
 class TitlesPane: ScrollView {
     static let gap = CGFloat(16)
-    private static let rowHeight = CGFloat(24)
+    static let rowHeight = CGFloat(24)
     private var tiles = [TileView]()
     /// Only the rows in view exist. Window `i` uses row `i % rows.count`, so scrolling redraws only the titles that come into view.
     private var rows = [TitlesPaneRow]()
@@ -110,12 +110,16 @@ private class TitlesPaneRow: FlippedView {
     private static let iconSize = CGFloat(16)
     private static let padding = CGFloat(8)
     private let icon = LightImageLayer()
+    private let mark = noAnimation { CALayer() }
     private let label = TileTitleView(font: NSFont.systemFont(ofSize: 13))
 
     convenience init() {
         self.init(frame: .zero)
         wantsLayer = true
         layer!.addSublayer(icon)
+        mark.delegate = NoAnimationDelegate.shared
+        mark.cornerRadius = 1.5
+        layer!.addSublayer(mark)
         addSubview(label)
         label.usesSingleLineMode = true
         label.fixHeight()
@@ -125,6 +129,10 @@ private class TitlesPaneRow: FlippedView {
         assignIfDifferent(&frame, newFrame)
         icon.updateContents(.cgImage(tile.window_?.icon), NSSize(width: Self.iconSize, height: Self.iconSize))
         icon.frame.origin = CGPoint(x: Self.padding, y: (newFrame.height - Self.iconSize) / 2)
+        let color = WindowAttributes.color(tile.window_?.cgWindowId)
+        mark.isHidden = color == nil
+        mark.backgroundColor = color?.cgColor
+        mark.frame = CGRect(x: 1, y: 5, width: 3, height: newFrame.height - 10)
         if label.stringValue != tile.fullTitle { label.stringValue = tile.fullTitle }
         if label.textColor != Appearance.fontColor { label.textColor = Appearance.fontColor }
         label.updateTruncationModeIfNeeded()

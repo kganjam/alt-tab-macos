@@ -12,6 +12,10 @@ func _AXUIElementGetWindow(_ axUiElement: AXUIElement, _ wid: UnsafeMutablePoint
 @_silgen_name("_AXUIElementCreateWithRemoteToken") @discardableResult
 func _AXUIElementCreateWithRemoteToken(_ data: CFData) -> Unmanaged<AXUIElement>?
 
+/// the token `_AXUIElementCreateWithRemoteToken` takes; no call to the app
+@_silgen_name("_AXUIElementRemoteTokenCreate")
+func _AXUIElementRemoteTokenCreate(_ element: AXUIElement) -> Unmanaged<CFData>?
+
 /// for some reason, this constant is missing from ApplicationServices.HIServices.AXRoleConstants
 let kAXDocumentWindowSubrole = "AXDocumentWindow"
 

@@ -120,6 +120,7 @@ class Window {
         let newTitle = bestEffortTitle(title)
         let geometryChanged = self.size != nil && size != nil && self.size != size
         let titleChanged = !(self.title ?? "").isEmpty && self.title != newTitle
+        if geometryChanged, let old = self.size, let size { logResize(old, size) }
         self.title = newTitle
         self.size = size
         self.position = position
@@ -141,6 +142,13 @@ class Window {
         if geometryChanged || titleChanged {
             BackgroundThumbnailRefresher.shared.noteContentChanged(self, visible: geometryChanged)
         }
+    }
+
+    /// AltTab never resizes a window. This tells what happened around one that did (a window seen growing after a
+    /// switch, 2026-12): the mouse button, the last window focused with AltTab, the screens.
+    private func logResize(_ old: CGSize, _ new: CGSize) {
+        let sinceFocus = App.lastFocusTime > 0 ? String(format: "%.1fs", CFAbsoluteTimeGetCurrent() - App.lastFocusTime) : "none this session"
+        Diagnostics.log("RESIZE", "wid=\(cgWindowId ?? 0) \(application.localizedName ?? "?") \(Int(old.width))x\(Int(old.height)) → \(Int(new.width))x\(Int(new.height)) mouseButtons=\(NSEvent.pressedMouseButtons) lastFocus=#\(App.lastFocusWid ?? 0) \(sinceFocus) space=\(spaceIds.first ?? 0) current=\(Spaces.currentSpaceId) screens=\(NSScreen.screens.map { "\(Int($0.frame.width))x\(Int($0.frame.height))" }.joined(separator: ","))")
     }
 
     func invalidateThumbnail() {

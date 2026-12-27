@@ -328,6 +328,11 @@
 		D04BAFC1A1B2C3D4E5F60002 /* TileOverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04BAFC0A1B2C3D4E5F60001 /* TileOverView.swift */; };
 		D04BAFC3A1B2C3D4E5F60004 /* TileUnderLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04BAFC2A1B2C3D4E5F60003 /* TileUnderLayer.swift */; };
 		CC0000000000000000000B02 /* TitlesPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000B01 /* TitlesPane.swift */; };
+		CC0000000000000000000C02 /* SidePane.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000C01 /* SidePane.swift */; };
+		CC0000000000000000000C04 /* SidePaneLayoutTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000C03 /* SidePaneLayoutTestable.swift */; };
+		CC0000000000000000000C05 /* SidePaneLayoutTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000C03 /* SidePaneLayoutTestable.swift */; };
+		CC0000000000000000000C07 /* WindowTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000C06 /* WindowTokens.swift */; };
+		CC0000000000000000000C09 /* SidePaneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000C08 /* SidePaneTests.swift */; };
 		D04BAFF30A98CF287F85DA1E /* ExceptionsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04BA27695D9A5824720BD7B /* ExceptionsTab.swift */; };
 		D04BB101A1B2C3D4E5F60011 /* InputSourceEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04BB102A1B2C3D4E5F60011 /* InputSourceEvents.swift */; };
 		C1C1E0000000000000001001 /* HoldToCycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C1E0000000000000000001 /* HoldToCycle.swift */; };
@@ -804,6 +809,10 @@
 		D04BAFC0A1B2C3D4E5F60001 /* TileOverView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TileOverView.swift; sourceTree = "<group>"; };
 		D04BAFC2A1B2C3D4E5F60003 /* TileUnderLayer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TileUnderLayer.swift; sourceTree = "<group>"; };
 		CC0000000000000000000B01 /* TitlesPane.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TitlesPane.swift; sourceTree = "<group>"; };
+		CC0000000000000000000C01 /* SidePane.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SidePane.swift; sourceTree = "<group>"; };
+		CC0000000000000000000C03 /* SidePaneLayoutTestable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SidePaneLayoutTestable.swift; sourceTree = "<group>"; };
+		CC0000000000000000000C06 /* WindowTokens.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WindowTokens.swift; sourceTree = "<group>"; };
+		CC0000000000000000000C08 /* SidePaneTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SidePaneTests.swift; sourceTree = "<group>"; };
 		D04BAFDA9E2623E21CBD6CEF /* zh-TW */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.strings; name = "zh-TW"; path = InfoPlist.strings; sourceTree = "<group>"; };
 		D04BB102A1B2C3D4E5F60011 /* InputSourceEvents.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InputSourceEvents.swift; sourceTree = "<group>"; };
 		E20104DD2C3DE10E7CCC5B5A /* Pods-unit-tests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-unit-tests.release.xcconfig"; path = "Target Support Files/Pods-unit-tests/Pods-unit-tests.release.xcconfig"; sourceTree = "<group>"; };
@@ -1227,6 +1236,7 @@
 				BF0C8308B436837FA3EDED86 /* CustomRecorderControlTests.swift */,
 				BF0C89231FD53C4D55E3CF9A /* Helpers.swift */,
 				FBBE04962C343C68498C2DC6 /* WindowGroupsTests.swift */,
+				CC0000000000000000000C08 /* SidePaneTests.swift */,
 				5D1E0A7B3C2F4E6A9B8D1C03 /* ForeignCaptureDetectorTests.swift */,
 			);
 			path = "unit-tests";
@@ -1496,6 +1506,7 @@
 				AA0C8A000000000000000001 /* AXCallScheduler.swift */,
 				AA0C8B000000000000000002 /* UsageStats.swift */,
 				65FEC79FE4BFDEA4A5C17788 /* WindowGroups.swift */,
+				CC0000000000000000000C06 /* WindowTokens.swift */,
 				5D1E0A7B3C2F4E6A9B8D1C01 /* ForeignCaptureDetector.swift */,
 				5D1E0A7B3C2F4E6A9B8D1C02 /* ScreenCaptureGuard.swift */,
 			);
@@ -1796,6 +1807,8 @@
 				D04BAFC0A1B2C3D4E5F60001 /* TileOverView.swift */,
 				D04BAFC2A1B2C3D4E5F60003 /* TileUnderLayer.swift */,
 				CC0000000000000000000B01 /* TitlesPane.swift */,
+				CC0000000000000000000C01 /* SidePane.swift */,
+				CC0000000000000000000C03 /* SidePaneLayoutTestable.swift */,
 			);
 			path = "main-window";
 			sourceTree = "<group>";
@@ -2630,6 +2643,8 @@
 				BF0C87B5EDCFC573CE220137 /* Helpers.swift in Sources */,
 				8C16C655D6F12E799A83F268 /* WindowGroups.swift in Sources */,
 				68844F30786B3EFF40C44F61 /* WindowGroupsTests.swift in Sources */,
+				CC0000000000000000000C05 /* SidePaneLayoutTestable.swift in Sources */,
+				CC0000000000000000000C09 /* SidePaneTests.swift in Sources */,
 				5D1E0A7B3C2F4E6A9B8D1C13 /* ForeignCaptureDetector.swift in Sources */,
 				5D1E0A7B3C2F4E6A9B8D1C14 /* ForeignCaptureDetectorTests.swift in Sources */,
 			);
@@ -2691,6 +2706,9 @@
 				D04BAFC1A1B2C3D4E5F60002 /* TileOverView.swift in Sources */,
 				D04BAFC3A1B2C3D4E5F60004 /* TileUnderLayer.swift in Sources */,
 				CC0000000000000000000B02 /* TitlesPane.swift in Sources */,
+				CC0000000000000000000C02 /* SidePane.swift in Sources */,
+				CC0000000000000000000C04 /* SidePaneLayoutTestable.swift in Sources */,
+				CC0000000000000000000C07 /* WindowTokens.swift in Sources */,
 				5F21C9E42C6E94700091F72F /* CustomizeStyleSheet.swift in Sources */,
 				D04BA1621718FF26F8D5E75D /* CustomRecorderControl.swift in Sources */,
 				D04BA1637E125D38546C26E2 /* StackView.swift in Sources */,

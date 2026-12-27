@@ -134,6 +134,8 @@ class Preferences {
             "showSelectedWindowTitle": "true",
             "showTitlesPane": "false",
             "titlesPaneWidth": "520",
+            "titlesPaneOtherSpaces": "false",
+            "windowColorAttribute": "",
             "holdToCycleEnabled": "true",
             "holdToCycleMinHoldMs": "250",
             "holdToCycleRampMs": "1000",
@@ -580,6 +582,11 @@ enum RuntimeFlags {
     // The list of titles on the right of the tiles (`TitlesPane`), Thumbnails style only. Both apply at the next show.
     static var showTitlesPane: Bool { bool("showTitlesPane", default: false) }
     static var titlesPaneWidth: Int { int("titlesPaneWidth", default: 520) }
+    // Under the titles, the most recently used windows on the Desktops not shown (`SidePane`); a click goes there.
+    static var titlesPaneOtherSpaces: Bool { bool("titlesPaneOtherSpaces", default: false) }
+    // Tiles and titles are outlined in the color `windowAttributesFiles` give for their value of this attribute
+    // (e.g. project), and the titles pane shows the key above the titles; "" = none.
+    static var windowColorAttribute: String { string("windowColorAttribute", default: "").trimmingCharacters(in: .whitespaces) }
     // Hold-to-cycle: keeping the next/previous-window shortcut down (⌘⇥, ⌘`, or with ⇧ to go backwards)
     // keeps cycling. Nothing repeats until the key has been down `holdToCycleMinHoldMs`; the pace then climbs
     // from `holdToCycleStartPerSec` to `holdToCycleMaxPerSec` windows per second over `holdToCycleRampMs`.

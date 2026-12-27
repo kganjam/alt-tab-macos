@@ -18,6 +18,9 @@ class TilesView {
     static var scrollView: ScrollView!
     static var contentView: EffectView!
     private(set) static var titlesPane: TitlesPane!
+    private(set) static var sidePane: SidePane!
+    /// The grid's size before the side pane narrowed the tiles. The panel keeps it, so that the key stays under the mouse.
+    private static var gridBeforeNarrowing = CGSize.zero
     /// Hovering a tile scrolls the titles to its title, and the reverse: which sides moved that way.
     private static var hoverScrolledTiles = false
     private static var hoverScrolledTitles = false
@@ -246,9 +249,11 @@ class TilesView {
         contentView = makeAppropriateEffectView()
         scrollView = ScrollView(TilesDocumentView(frame: .zero))
         titlesPane = TitlesPane()
+        sidePane = SidePane()
         searchField.isHidden = searchMode == .off
         contentView.addSubview(searchField)
         contentView.addSubview(scrollView)
+        contentView.addSubview(sidePane)
         contentView.addSubview(titlesPane)
         contentView.addSubview(noWindowLabel)
         contentView.addSubview(selectedTitle)
@@ -416,9 +421,12 @@ class TilesView {
     /// A refresh keeps the scroll position, unless the search changed the list.
     private static func updateTitlesPane(_ keepScrollPosition: Bool) {
         titlesPane.isHidden = !showsTitlesPane()
+        sidePane.isHidden = titlesPane.isHidden
         guard !titlesPane.isHidden else { return }
         let grid = scrollView.frame
-        titlesPane.update(Array(rows.joined()), CGRect(x: grid.maxX + TitlesPane.gap, y: grid.minY, width: titlesPaneReservedWidth() - TitlesPane.gap, height: grid.height))
+        let tiles = Array(rows.joined())
+        let column = CGRect(x: grid.maxX + TitlesPane.gap, y: grid.minY, width: titlesPaneReservedWidth() - TitlesPane.gap, height: grid.height)
+        titlesPane.update(tiles, sidePane.update(column, titlesHeight: CGFloat(tiles.count) * TitlesPane.rowHeight))
         let searchChanged = titlesPaneSearchQuery != Windows.searchQuery
         titlesPaneSearchQuery = Windows.searchQuery
         guard !keepScrollPosition || searchChanged, let tile = selectedTile() else { return }
@@ -551,6 +559,12 @@ class TilesView {
         let minWidth = min(widthMax, 320)
         TilesView.thumbnailsWidth = max(min(maxX, widthMax), min(selectedTitleMinWidth() - titlesPaneReservedWidth(), widthMax), searchMode == .off ? (maxX == 0 ? minWidth : 0) : minWidth)
         TilesView.thumbnailsHeight = min(maxY, heightMax)
+        if WindowGroups.filter == nil || !showsTitlesPane() {
+            gridBeforeNarrowing = CGSize(width: TilesView.thumbnailsWidth, height: TilesView.thumbnailsHeight)
+        } else {
+            TilesView.thumbnailsWidth = max(TilesView.thumbnailsWidth, min(gridBeforeNarrowing.width, widthMax))
+            TilesView.thumbnailsHeight = max(TilesView.thumbnailsHeight, min(gridBeforeNarrowing.height, heightMax))
+        }
         let appIconsBottomViewportPadding = appIconsBottomViewportPadding(maxY, heightMax, labelHeight)
         let contentWidth = TilesView.thumbnailsWidth + titlesPaneReservedWidth()
         let frameWidth = contentWidth + Appearance.windowPadding * 2
@@ -565,7 +579,7 @@ class TilesView {
             originY = originY - Appearance.intraCellPadding - labelHeight
         }
         contentView.frame.size = NSSize(width: frameWidth, height: frameHeight)
-        let scrollHeight = max(0, min(maxY, heightMax) - appIconsBottomViewportPadding * 2)
+        let scrollHeight = max(0, TilesView.thumbnailsHeight - appIconsBottomViewportPadding * 2)
         scrollView.frame.size = NSSize(width: TilesView.thumbnailsWidth, height: scrollHeight)
         scrollView.frame.origin = CGPoint(x: originX, y: originY + appIconsBottomViewportPadding * 2)
         scrollView.contentView.frame.size = scrollView.frame.size
@@ -582,7 +596,7 @@ class TilesView {
             scrollView.documentView!.subviews.forEach { $0.frame.origin.x -= croppedWidth }
         }
         // as wide as the viewport: tiles centered in a panel wider than the grid must stay inside, to be drawn and clicked
-        scrollView.documentView!.frame.size = NSSize(width: max(maxX, TilesView.thumbnailsWidth), height: maxY)
+        scrollView.documentView!.frame.size = NSSize(width: max(maxX, TilesView.thumbnailsWidth), height: max(maxY, scrollHeight))
         let docSize = scrollView.documentView!.frame.size
         thumbnailOverView.frame = CGRect(origin: .zero, size: docSize)
         thumbnailUnderLayer.frame = CGRect(origin: .zero, size: docSize)
@@ -601,8 +615,8 @@ class TilesView {
         RuntimeFlags.showSelectedWindowTitle && Preferences.appearanceStyle != .appIcons
     }
 
-    private static func updateSelectedTitle() {
-        let title = (Windows.hoveredWindow() ?? Windows.selectedWindow()).map { TileView.title($0) } ?? ""
+    static func updateSelectedTitle() {
+        let title = sidePane.hoveredHelp ?? (Windows.hoveredWindow() ?? Windows.selectedWindow()).map { TileView.title($0) } ?? ""
         guard selectedTitle.stringValue != title else { return }
         selectedTitle.stringValue = title
     }
