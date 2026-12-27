@@ -59,6 +59,7 @@ class Applications {
         AXCallScheduler.shared.schedule(key: "pid-\(app.pid)", context: app.debugId, pid: app.pid) { [weak app] in
             guard let app, let axUiElement = app.axUiElement else { return }
             let axWindows = try axUiElement.allWindows(app.pid)
+            WindowTokens.retryUnanswered(app)
             guard !axWindows.isEmpty else {
                 // workaround: some apps launch but take a while to create their window(s)
                 // initial windows don't trigger a windowCreated notification, so we won't get notified

@@ -3352,6 +3352,7 @@ class Windows {
             TilesView.recycledViews.append(TileView())
         }
         BackgroundThumbnailRefresher.shared.register(window: window)
+        WindowTokens.windowListed(window)
     }
 
     /// Focus a window by CGWindowID, discovering it on-demand if AltTab hasn't
@@ -3461,6 +3462,7 @@ class Windows {
                 TabGroup.removedWindowFromGroup(wid: w.cgWindowId, siblingWids: siblingWids)
             }
         }
+        WindowTokens.save()
         if addWindowlessWindowIfNeeded {
             windows.forEach { $0.application.addWindowlessWindowIfNeeded() }
         }

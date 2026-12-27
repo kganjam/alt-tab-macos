@@ -338,6 +338,9 @@
 		CC0000000000000000000D0B /* WindowSpaceTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000D0A /* WindowSpaceTestable.swift */; };
 		CC0000000000000000000D0C /* WindowSpaceTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000D0A /* WindowSpaceTestable.swift */; };
 		CC0000000000000000000D0E /* WindowSpaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000D0D /* WindowSpaceTests.swift */; };
+		CC0000000000000000000E02 /* WindowTokensTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000E01 /* WindowTokensTestable.swift */; };
+		CC0000000000000000000E03 /* WindowTokensTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000E01 /* WindowTokensTestable.swift */; };
+		CC0000000000000000000E05 /* WindowTokensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000E04 /* WindowTokensTests.swift */; };
 		CC0000000000000000000C0E /* ApiTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000C0D /* ApiTests.swift */; };
 		D04BAFF30A98CF287F85DA1E /* ExceptionsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04BA27695D9A5824720BD7B /* ExceptionsTab.swift */; };
 		D04BB101A1B2C3D4E5F60011 /* InputSourceEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04BB102A1B2C3D4E5F60011 /* InputSourceEvents.swift */; };
@@ -822,6 +825,8 @@
 		CC0000000000000000000C0A /* ApiTestable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ApiTestable.swift; sourceTree = "<group>"; };
 		CC0000000000000000000D0A /* WindowSpaceTestable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WindowSpaceTestable.swift; sourceTree = "<group>"; };
 		CC0000000000000000000D0D /* WindowSpaceTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WindowSpaceTests.swift; sourceTree = "<group>"; };
+		CC0000000000000000000E01 /* WindowTokensTestable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WindowTokensTestable.swift; sourceTree = "<group>"; };
+		CC0000000000000000000E04 /* WindowTokensTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WindowTokensTests.swift; sourceTree = "<group>"; };
 		CC0000000000000000000C0D /* ApiTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ApiTests.swift; sourceTree = "<group>"; };
 		D04BAFDA9E2623E21CBD6CEF /* zh-TW */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.strings; name = "zh-TW"; path = InfoPlist.strings; sourceTree = "<group>"; };
 		D04BB102A1B2C3D4E5F60011 /* InputSourceEvents.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InputSourceEvents.swift; sourceTree = "<group>"; };
@@ -1248,6 +1253,7 @@
 				FBBE04962C343C68498C2DC6 /* WindowGroupsTests.swift */,
 				CC0000000000000000000C08 /* SidePaneTests.swift */,
 				CC0000000000000000000D0D /* WindowSpaceTests.swift */,
+				CC0000000000000000000E04 /* WindowTokensTests.swift */,
 				CC0000000000000000000C0D /* ApiTests.swift */,
 				5D1E0A7B3C2F4E6A9B8D1C03 /* ForeignCaptureDetectorTests.swift */,
 			);
@@ -1520,6 +1526,7 @@
 				65FEC79FE4BFDEA4A5C17788 /* WindowGroups.swift */,
 				CC0000000000000000000C06 /* WindowTokens.swift */,
 				CC0000000000000000000D0A /* WindowSpaceTestable.swift */,
+				CC0000000000000000000E01 /* WindowTokensTestable.swift */,
 				5D1E0A7B3C2F4E6A9B8D1C01 /* ForeignCaptureDetector.swift */,
 				5D1E0A7B3C2F4E6A9B8D1C02 /* ScreenCaptureGuard.swift */,
 			);
@@ -2660,8 +2667,10 @@
 				CC0000000000000000000C05 /* SidePaneLayoutTestable.swift in Sources */,
 				CC0000000000000000000C09 /* SidePaneTests.swift in Sources */,
 				CC0000000000000000000D0E /* WindowSpaceTests.swift in Sources */,
+				CC0000000000000000000E05 /* WindowTokensTests.swift in Sources */,
 				CC0000000000000000000C0C /* ApiTestable.swift in Sources */,
 				CC0000000000000000000D0C /* WindowSpaceTestable.swift in Sources */,
+				CC0000000000000000000E03 /* WindowTokensTestable.swift in Sources */,
 				CC0000000000000000000C0E /* ApiTests.swift in Sources */,
 				5D1E0A7B3C2F4E6A9B8D1C13 /* ForeignCaptureDetector.swift in Sources */,
 				5D1E0A7B3C2F4E6A9B8D1C14 /* ForeignCaptureDetectorTests.swift in Sources */,
@@ -2729,6 +2738,7 @@
 				CC0000000000000000000C07 /* WindowTokens.swift in Sources */,
 				CC0000000000000000000C0B /* ApiTestable.swift in Sources */,
 				CC0000000000000000000D0B /* WindowSpaceTestable.swift in Sources */,
+				CC0000000000000000000E02 /* WindowTokensTestable.swift in Sources */,
 				5F21C9E42C6E94700091F72F /* CustomizeStyleSheet.swift in Sources */,
 				D04BA1621718FF26F8D5E75D /* CustomRecorderControl.swift in Sources */,
 				D04BA1637E125D38546C26E2 /* StackView.swift in Sources */,
