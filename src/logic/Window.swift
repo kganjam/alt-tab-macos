@@ -1715,7 +1715,12 @@ class Window {
 
     private func updateSpaces() {
         guard let cgWindowId else { return }
-        var spaceIds = cgWindowId.spaces()
+        setSpaces(cgWindowId.spaces())
+    }
+
+    /// `spaceIds`: the Desktops WindowServer says it is on.
+    func setSpaces(_ given: [CGSSpaceID]) {
+        var spaceIds = given
         // inactive tabs return no space from CGSCopySpacesForWindows; use the active tab sibling's space
         if spaceIds.isEmpty, let activeTab = TabGroup.activeTabSibling(of: self) {
             spaceIds = activeTab.spaceIds

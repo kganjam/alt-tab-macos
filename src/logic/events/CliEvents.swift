@@ -55,6 +55,7 @@ class CliServer {
             )
         }
         if rawValue == "--detailed-list" {
+            Windows.refreshSpacesOfWindows()
             return JsonWindowFullList(windows: Windows.list
                 .filter { !$0.isWindowlessApp }
                 .map { jsonWindowFull($0) }
@@ -195,6 +196,7 @@ class CliServer {
         case .hello:
             return ApiReply(api: ApiRequest.version, ops: ApiRequest.ops, build: App.version)
         case .windows:
+            Windows.refreshSpacesOfWindows()
             return ApiReply(windows: Windows.list.filter { !$0.isWindowlessApp }.map { jsonWindowFull($0) }, filter: WindowGroups.kept.map(ApiFilter.init))
         case .focus(let id):
             focusWindow(id, "api-focus")

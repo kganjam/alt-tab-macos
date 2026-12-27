@@ -2270,6 +2270,7 @@ class Windows {
         if MissionControl.state() == .showAllWindows || MissionControl.state() == .showFrontWindows { return false }
         if list.isEmpty { return true }
         refreshSpacesBeforeShowingIfNeeded()
+        refreshSpacesOfWindows()
         let afterSpacesAt = CFAbsoluteTimeGetCurrent()
         let spacesPreference = Preferences.spacesToShow[App.shortcutIndex]
         let screensPreference = Preferences.screensToShow[App.shortcutIndex]
@@ -2318,6 +2319,20 @@ class Windows {
         let afterSortAt = CFAbsoluteTimeGetCurrent()
         Diagnostics.log("REFRESH", String(format: "updatesBeforeShowing: total=%.1fms spaces=%.1fms windows=%.1fms sort=%.1fms count=%d", (afterSortAt - startedAt) * 1000, (afterSpacesAt - startedAt) * 1000, (afterWindowsAt - afterSpacesAt) * 1000, (afterSortAt - afterWindowsAt) * 1000, list.count))
         return true
+    }
+
+    /// The Desktop of every window, in a call per Desktop (1.5 ms in all, 400 windows, 2026-12-27). A window another
+    /// program moves to a Desktop tells nobody: it was on the old one here until something else happened to it.
+    static func refreshSpacesOfWindows() {
+        guard Spaces.idsAndIndexes.count > 1 else { return }
+        var spaces = [CGWindowID: [CGSSpaceID]]()
+        for (id, _) in Spaces.idsAndIndexes {
+            for wid in Spaces.windowsInSpaces([id]) { spaces[wid, default: []].append(id) }
+        }
+        for window in list {
+            guard let wid = window.cgWindowId, let now = spaces[wid], now != window.spaceIds else { continue }
+            window.setSpaces(now)
+        }
     }
 
     private static func refreshSpacesBeforeShowingIfNeeded() {
