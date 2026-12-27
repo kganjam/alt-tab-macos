@@ -10,5 +10,6 @@ class SystemScrollerStyleEvents {
         Logger.info { TilesView.scrollView.scrollerStyle == .overlay ? "overlay" : "legacy" }
         // force overlay style after a change in System Preference > General > Show scroll bars
         TilesView.scrollView.scrollerStyle = .overlay
+        TilesView.titlesPane.scrollerStyle = .overlay
     }
 }

@@ -17,6 +17,10 @@ enum SearchKeyResult {
 class TilesView {
     static var scrollView: ScrollView!
     static var contentView: EffectView!
+    private(set) static var titlesPane: TitlesPane!
+    /// Hovering a tile scrolls the titles to its title, and the reverse: the side that followed the mouse.
+    private static weak var sideScrolledByHover: ScrollView?
+    private static var titlesPaneSearchQuery = ""
     static var searchField = NSSearchField(frame: .zero)
     static var noWindowLabel = NSTextField(labelWithString: NSLocalizedString("No Window", comment: ""))
     /// The full title of the window under the mouse, else of the selected one; the tiles truncate theirs.
@@ -239,10 +243,12 @@ class TilesView {
 
     static func updateBackgroundView() {
         contentView = makeAppropriateEffectView()
-        scrollView = ScrollView()
+        scrollView = ScrollView(TilesDocumentView(frame: .zero))
+        titlesPane = TitlesPane()
         searchField.isHidden = searchMode == .off
         contentView.addSubview(searchField)
         contentView.addSubview(scrollView)
+        contentView.addSubview(titlesPane)
         contentView.addSubview(noWindowLabel)
         contentView.addSubview(selectedTitle)
     }
@@ -283,10 +289,36 @@ class TilesView {
         guard Windows.selectedWindowIndex >= 0, Windows.selectedWindowIndex < recycledViews.count else { return }
         let focusedView = recycledViews[Windows.selectedWindowIndex]
         let hoveredView = Windows.hoveredWindowIndex.flatMap { $0 >= 0 && $0 < recycledViews.count ? recycledViews[$0] : nil }
-        underLayer.updateHighlight(
-            focusedView: focusedView.frame != .zero ? focusedView : nil,
-            hoveredView: hoveredView != focusedView && hoveredView?.frame != .zero ? hoveredView : nil
-        )
+        let focusedViewIfShown = focusedView.frame != .zero ? focusedView : nil
+        let hoveredViewIfShown = hoveredView != focusedView && hoveredView?.frame != .zero ? hoveredView : nil
+        underLayer.updateHighlight(focusedView: focusedViewIfShown, hoveredView: hoveredViewIfShown)
+        titlesPane.updateHighlight(focusedView: focusedViewIfShown, hoveredView: hoveredViewIfShown)
+    }
+
+    /// Scrolls to the window on both sides, but never the titles under the mouse: the title that comes
+    /// under it would be hovered in turn, and so on to the end of the list.
+    static func reveal(_ tile: TileView, _ fromMouse: Bool) {
+        let isMouseOnTitles = fromMouse && titlesPane.contains(TilesPanel.shared.mouseLocationOutsideOfEventStream)
+        scrollView.contentView.scrollToVisible(tile.frame)
+        if !isMouseOnTitles { titlesPane.reveal(tile) }
+        sideScrolledByHover = fromMouse && !titlesPane.isHidden ? (isMouseOnTitles ? scrollView : titlesPane) : nil
+    }
+
+    /// The mouse left the panel: the side that followed it goes back to the selected window.
+    static func revealSelectedAfterHover() {
+        guard let side = sideScrolledByHover else { return }
+        sideScrolledByHover = nil
+        guard let tile = selectedTile() else { return }
+        if side === titlesPane {
+            titlesPane.reveal(tile)
+        } else {
+            scrollView.contentView.scrollToVisible(tile.frame)
+        }
+    }
+
+    private static func selectedTile() -> TileView? {
+        guard Windows.selectedWindow() != nil, Windows.selectedWindowIndex < recycledViews.count else { return nil }
+        return recycledViews[Windows.selectedWindowIndex]
     }
 
     static func nextRow(_ direction: Direction, allowWrap: Bool = true) -> [TileView]? {
@@ -320,7 +352,7 @@ class TilesView {
         let focusedViewFrame = TilesView.recycledViews[Windows.selectedWindowIndex].frame
         let originCenter = NSMidX(focusedViewFrame)
         guard let targetRow = nextRow(direction, allowWrap: allowWrap), !targetRow.isEmpty else { return }
-        let leftSide = originCenter < NSMidX(contentView.frame)
+        let leftSide = originCenter < Appearance.windowPadding + thumbnailsWidth * 0.5
         let leadingSide = App.shared.userInterfaceLayoutDirection == .leftToRight ? leftSide : !leftSide
         let iterable = leadingSide ? targetRow : targetRow.reversed()
         guard let targetView = iterable.first(where: {
@@ -334,11 +366,11 @@ class TilesView {
     }
 
     static func updateItemsAndLayout(_ preservedScrollOrigin: CGPoint?) {
-        var widthMax = TilesPanel.maxThumbnailsWidth().rounded()
+        var widthMax = gridWidthMax()
         if Preferences.appearanceSize == .auto {
             resolveAutoSize(widthMax)
             Self.updateCachedSizes()
-            widthMax = TilesPanel.maxThumbnailsWidth().rounded()
+            widthMax = gridWidthMax()
         }
         if let (maxX, maxY, labelHeight, rowSignature) = layoutTileViews(widthMax) {
             layoutParentViews(maxX, widthMax, maxY, labelHeight)
@@ -356,11 +388,40 @@ class TilesView {
                 }
                 lastRowSignature = rowSignature
             }
+            updateTitlesPane(preservedScrollOrigin != nil)
             highlightStartView()
             if let preservedScrollOrigin {
                 restoreScrollOrigin(preservedScrollOrigin)
             }
         }
+    }
+
+    /// The titles pane's width comes out of the grid, not out of the tiles: they keep their size, with fewer per row.
+    private static func gridWidthMax() -> CGFloat {
+        let panelWidthMax = NSScreen.preferred.frame.width * 0.97 - Appearance.windowPadding * 2
+        return TileLayoutTestable.gridWidth(TilesPanel.maxThumbnailsWidth().rounded(), panelWidthMax: panelWidthMax, sideWidth: titlesPaneReservedWidth())
+    }
+
+    private static func showsTitlesPane() -> Bool {
+        RuntimeFlags.showTitlesPane && Preferences.appearanceStyle == .thumbnails
+    }
+
+    private static func titlesPaneReservedWidth() -> CGFloat {
+        guard showsTitlesPane() else { return 0 }
+        return min(CGFloat(RuntimeFlags.titlesPaneWidth), (NSScreen.preferred.frame.width * 0.3).rounded()) + TitlesPane.gap
+    }
+
+    /// From the laid out tiles, so the titles have the same order and the same search results.
+    /// A refresh keeps the scroll position, unless the search changed the list.
+    private static func updateTitlesPane(_ keepScrollPosition: Bool) {
+        titlesPane.isHidden = !showsTitlesPane()
+        guard !titlesPane.isHidden else { return }
+        let grid = scrollView.frame
+        titlesPane.update(Array(rows.joined()), CGRect(x: grid.maxX + TitlesPane.gap, y: grid.minY, width: titlesPaneReservedWidth() - TitlesPane.gap, height: grid.height))
+        let searchChanged = titlesPaneSearchQuery != Windows.searchQuery
+        titlesPaneSearchQuery = Windows.searchQuery
+        guard !keepScrollPosition || searchChanged, let tile = selectedTile() else { return }
+        titlesPane.reveal(tile)
     }
 
     static func currentScrollOrigin() -> CGPoint {
@@ -487,10 +548,11 @@ class TilesView {
         let heightMax = max(0, TilesPanel.maxThumbnailsHeight() - searchReservedHeight)
         let minSearchWidth = min(widthMax, 320)
         let minWidth = min(widthMax, 320)
-        TilesView.thumbnailsWidth = max(min(maxX, widthMax), min(selectedTitleMinWidth(), widthMax), searchMode == .off ? (maxX == 0 ? minWidth : 0) : minWidth)
+        TilesView.thumbnailsWidth = max(min(maxX, widthMax), min(selectedTitleMinWidth() - titlesPaneReservedWidth(), widthMax), searchMode == .off ? (maxX == 0 ? minWidth : 0) : minWidth)
         TilesView.thumbnailsHeight = min(maxY, heightMax)
         let appIconsBottomViewportPadding = appIconsBottomViewportPadding(maxY, heightMax, labelHeight)
-        let frameWidth = TilesView.thumbnailsWidth + Appearance.windowPadding * 2
+        let contentWidth = TilesView.thumbnailsWidth + titlesPaneReservedWidth()
+        let frameWidth = contentWidth + Appearance.windowPadding * 2
         // the selected title makes the panel taller instead of taking height from the tiles: a full grid already
         // uses all of `heightMax`, so it would get a scrollbar, or a smaller size in auto
         var frameHeight = TilesView.thumbnailsHeight + Appearance.windowPadding * 2 + searchReservedHeight + selectedTitleReservedHeight()
@@ -506,12 +568,12 @@ class TilesView {
         scrollView.frame.size = NSSize(width: TilesView.thumbnailsWidth, height: scrollHeight)
         scrollView.frame.origin = CGPoint(x: originX, y: originY + appIconsBottomViewportPadding * 2)
         scrollView.contentView.frame.size = scrollView.frame.size
-        layoutSelectedTitle()
+        layoutSelectedTitle(contentWidth)
         searchField.isHidden = searchMode == .off
         if searchMode != .off {
             let searchWidth = minSearchWidth
             searchField.frame.size = NSSize(width: searchWidth, height: searchBarHeight)
-            let searchX = originX + (TilesView.thumbnailsWidth - searchWidth) * 0.5
+            let searchX = originX + (contentWidth - searchWidth) * 0.5
             searchField.frame.origin = CGPoint(x: searchX, y: frameHeight - Appearance.windowPadding - searchBarHeight)
         }
         if App.shared.userInterfaceLayoutDirection == .rightToLeft {
@@ -544,13 +606,13 @@ class TilesView {
         selectedTitle.stringValue = title
     }
 
-    private static func layoutSelectedTitle() {
+    private static func layoutSelectedTitle(_ width: CGFloat) {
         selectedTitle.isHidden = !showsSelectedTitle()
         guard !selectedTitle.isHidden else { return }
         if selectedTitle.font != Appearance.selectedTitleFont { selectedTitle.font = Appearance.selectedTitleFont }
         if selectedTitle.textColor != Appearance.fontColor { selectedTitle.textColor = Appearance.fontColor }
         selectedTitle.updateTruncationModeIfNeeded()
-        selectedTitle.frame = CGRect(x: scrollView.frame.minX, y: scrollView.frame.maxY + selectedTitleBottomPadding, width: TilesView.thumbnailsWidth, height: selectedTitleHeight())
+        selectedTitle.frame = CGRect(x: scrollView.frame.minX, y: scrollView.frame.maxY + selectedTitleBottomPadding, width: width, height: selectedTitleHeight())
     }
 
     /// From the font, not from the text: a title with taller fallback glyphs (emoji, CJK) must not resize the panel.
@@ -603,6 +665,7 @@ class TilesView {
         } else {
             updateSelectedTitle()
             thumbnailUnderLayer.updateHighlight(focusedView: nil, hoveredView: nil)
+            titlesPane.updateHighlight(focusedView: nil, hoveredView: nil)
             thumbnailOverView.hideWindowControls()
         }
         if let hoveredWindowIndex = Windows.hoveredWindowIndex,
@@ -749,10 +812,10 @@ class ScrollView: NSScrollView {
 
     var isCurrentlyScrolling = false
 
-    convenience init() {
-        self.init(frame: .zero)
-        documentView = TilesDocumentView(frame: .zero)
-        documentView!.wantsLayer = true
+    init(_ documentView: NSView) {
+        super.init(frame: .zero)
+        self.documentView = documentView
+        documentView.wantsLayer = true
         drawsBackground = false
         hasVerticalScroller = true
         verticalScrollElasticity = .none
@@ -763,9 +826,17 @@ class ScrollView: NSScrollView {
         observeScrollingEvents()
     }
 
+    required init?(coder: NSCoder) {
+        fatalError("Class only supports programmatic initialization")
+    }
+
     private func observeScrollingEvents() {
-        NotificationCenter.default.addObserver(self, selector: #selector(scrollingStarted), name: NSScrollView.willStartLiveScrollNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(scrollingEnded), name: NSScrollView.didEndLiveScrollNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(scrollingStarted), name: NSScrollView.willStartLiveScrollNotification, object: self)
+        NotificationCenter.default.addObserver(self, selector: #selector(scrollingEnded), name: NSScrollView.didEndLiveScrollNotification, object: self)
+    }
+
+    func afterScroll(_ reason: String, force: Bool = false) {
+        TilesView.refreshVisibleThumbnailsIfNeeded(reason, force: force)
     }
 
     @objc private func scrollingStarted() {
@@ -776,7 +847,7 @@ class ScrollView: NSScrollView {
     @objc private func scrollingEnded() {
         isCurrentlyScrolling = false
         App.noteInputCaptureActivity("scroll-end")
-        TilesView.refreshVisibleThumbnailsIfNeeded("scroll-end", force: true)
+        afterScroll("scroll-end", force: true)
     }
 
     /// holding shift and using the scrolling wheel will generate a horizontal movement
@@ -791,8 +862,8 @@ class ScrollView: NSScrollView {
         } else {
             super.scrollWheel(with: event)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(60)) {
-            TilesView.refreshVisibleThumbnailsIfNeeded("scroll-wheel")
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(60)) { [weak self] in
+            self?.afterScroll("scroll-wheel")
         }
     }
 }

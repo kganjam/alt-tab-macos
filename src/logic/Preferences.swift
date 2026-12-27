@@ -132,6 +132,8 @@ class Preferences {
             "inputCaptureWatchdogMs": "15000",
             "inputCapturePassthroughMs": "3000",
             "showSelectedWindowTitle": "true",
+            "showTitlesPane": "false",
+            "titlesPaneWidth": "520",
             "holdToCycleEnabled": "true",
             "holdToCycleMinHoldMs": "250",
             "holdToCycleRampMs": "1000",
@@ -575,6 +577,9 @@ enum RuntimeFlags {
     static var inputCapturePassthroughMs: Int { int("inputCapturePassthroughMs", default: 3000) }
     // The line above the tiles with the full title of the hovered or selected window (`TilesView.selectedTitle`).
     static var showSelectedWindowTitle: Bool { bool("showSelectedWindowTitle", default: true) }
+    // The list of titles on the right of the tiles (`TitlesPane`), Thumbnails style only. Both apply at the next show.
+    static var showTitlesPane: Bool { bool("showTitlesPane", default: false) }
+    static var titlesPaneWidth: Int { int("titlesPaneWidth", default: 520) }
     // Hold-to-cycle: keeping the next/previous-window shortcut down (⌘⇥, ⌘`, or with ⇧ to go backwards)
     // keeps cycling. Nothing repeats until the key has been down `holdToCycleMinHoldMs`; the pace then climbs
     // from `holdToCycleStartPerSec` to `holdToCycleMaxPerSec` windows per second over `holdToCycleRampMs`.

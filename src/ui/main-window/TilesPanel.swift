@@ -94,7 +94,10 @@ class TilesPanel: NSPanel {
         makeKeyAndOrderFront(nil)
         ContextMenuEvents.toggle(true)
         CursorEvents.toggle(true)
-        DispatchQueue.main.async { TilesView.scrollView.flashScrollers() }
+        DispatchQueue.main.async {
+            TilesView.scrollView.flashScrollers()
+            TilesView.titlesPane.flashScrollers()
+        }
     }
 
     /// The user-visible latency. `panel render complete` (App.buildUiAndShowPanel) comes ~0.45s

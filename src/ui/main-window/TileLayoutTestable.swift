@@ -32,6 +32,19 @@ class TileLayoutTestable {
         leftToRight ? projectedX > widthMax : projectedX < 0
     }
 
+    /// Widest grid when `sideWidth` goes to the titles pane: the panel first grows from `gridWidthMax` up to
+    /// `panelWidthMax`, and the grid gives up the rest.
+    static func gridWidth(_ gridWidthMax: CGFloat, panelWidthMax: CGFloat, sideWidth: CGFloat) -> CGFloat {
+        sideWidth > 0 ? max(0, min(gridWidthMax, panelWidthMax - sideWidth)).rounded() : gridWidthMax
+    }
+
+    /// The rows, out of `count`, that show in a viewport of `height` scrolled to `y`.
+    static func visibleRows(_ y: CGFloat, _ height: CGFloat, _ rowHeight: CGFloat, _ count: Int) -> Range<Int> {
+        let first = min(max(0, Int((y / rowHeight).rounded(.down))), count)
+        let end = min(max(first, Int(((y + height) / rowHeight).rounded(.up))), count)
+        return first..<end
+    }
+
     /// A tile's frame width: its content plus insets, at least `widthMin`.
     static func tileWidth(contentWidth: CGFloat, edgeInsets: CGFloat, widthMin: CGFloat) -> CGFloat {
         max((contentWidth + edgeInsets * 2).rounded(), widthMin).rounded()

@@ -525,8 +525,12 @@ class CursorEvents {
     }
 
     private static func findTile(at windowPoint: NSPoint) -> TileView? {
+        if TilesView.titlesPane.contains(windowPoint) { return TilesView.titlesPane.tile(at: windowPoint) }
         let overlay = TilesView.thumbnailOverView
-        return overlay.findTarget(overlay.convert(windowPoint, from: nil))
+        let location = overlay.convert(windowPoint, from: nil)
+        // above or below the grid's viewport (e.g. on the title line), the tile at that point is scrolled out of view
+        guard overlay.isLocationInsideVisibleViewport(location) else { return nil }
+        return overlay.findTarget(location)
     }
 
     private static func findButtonUnderPointer() -> TrafficLightButton? {

@@ -2719,8 +2719,7 @@ class Windows {
         }
         guard let index else { return }
         TilesView.highlight(index)
-        let focusedView = TilesView.recycledViews[index]
-        TilesView.scrollView.contentView.scrollToVisible(focusedView.frame)
+        TilesView.reveal(TilesView.recycledViews[index], fromMouse)
         voiceOverWindow(index)
         logSelectionChange(newIndex, previousIndex, fromMouse)
     }

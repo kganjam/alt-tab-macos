@@ -8,6 +8,7 @@ class TileOverView: FlippedView {
     var isShowingWindowControls = false
     weak var scrollView: ScrollView?
     var previousTarget: TileView?
+    private var previousTargetIsTitle = false
     private var previousHoveredButton: TrafficLightButton?
 
     var windowControlButtons: [TrafficLightButton] { [quitButton, closeButton, minimizeButton, maximizeButton] }
@@ -36,8 +37,14 @@ class TileOverView: FlippedView {
     // MARK: - Mouse hover management
 
     func updateHover() {
-        guard let scrollView, !scrollView.isCurrentlyScrolling, !TilesView.hasMarkedText(), !ContextMenuEvents.isMenuOpen else { return }
-        let location = convert(TilesPanel.shared.mouseLocationOutsideOfEventStream, from: nil)
+        guard let scrollView, !scrollView.isCurrentlyScrolling, !TilesView.titlesPane.isCurrentlyScrolling, !TilesView.hasMarkedText(), !ContextMenuEvents.isMenuOpen else { return }
+        let windowLocation = TilesPanel.shared.mouseLocationOutsideOfEventStream
+        if TilesView.titlesPane.contains(windowLocation) {
+            updateTarget(TilesView.titlesPane.tile(at: windowLocation), isTitle: true)
+            return
+        }
+        if !TilesPanel.shared.contentLayoutRect.contains(windowLocation) { TilesView.revealSelectedAfterHover() }
+        let location = convert(windowLocation, from: nil)
         guard isLocationInsideVisibleViewport(location) else {
             if previousTarget != nil { resetHoveredWindow() }
             return
@@ -50,23 +57,29 @@ class TileOverView: FlippedView {
                 target.statusIcons.ensureTooltipsInstalled()
             }
         }
-        guard newTarget !== previousTarget else { return }
+        updateTarget(newTarget, isTitle: false)
+    }
+
+    /// `isTitle`: the pointer is on the window's title in the titles pane, not on its tile.
+    private func updateTarget(_ newTarget: TileView?, isTitle: Bool) {
+        guard newTarget !== previousTarget || (newTarget != nil && isTitle != previousTargetIsTitle) else { return }
         caTransaction {
             if let newTarget {
                 hideWindowControls()
                 newTarget.mouseMoved()
-                showWindowControls(for: newTarget)
+                if !isTitle { showWindowControls(for: newTarget) }
             } else {
                 resetHoveredWindow()
             }
             previousTarget = newTarget
+            previousTargetIsTitle = isTitle
         }
     }
 
     /// When the cursor leaves the visible viewport, ignore it. Otherwise the
     /// tile under cursor is one that's scrolled offscreen, and the resulting
     /// scrollToVisible compounds into a runaway page to the LRU/MRU end.
-    private func isLocationInsideVisibleViewport(_ location: NSPoint) -> Bool {
+    func isLocationInsideVisibleViewport(_ location: NSPoint) -> Bool {
         if Preferences.scrollPanelOnEdgeHover { return true }
         guard let scrollView, let superview else { return true }
         let visibleInOverlay = convert(scrollView.documentVisibleRect, from: superview)

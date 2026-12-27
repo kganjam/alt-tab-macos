@@ -16,31 +16,34 @@ class TileUnderLayer: CALayer {
     required init?(coder: NSCoder) { fatalError() }
 
     func updateHighlight(focusedView: TileView?, hoveredView: TileView?) {
-        updateLayer(focusedLayer, for: focusedView, isFocused: true)
-        updateLayer(hoveredLayer, for: hoveredView, isFocused: false)
+        updateHighlight(focusedRect: highlightRect(focusedView), hoveredRect: highlightRect(hoveredView),
+            cornerRadius: Appearance.cellCornerRadius, borderWidth: Appearance.highlightBorderWidth)
     }
 
-    private func updateLayer(_ highlightLayer: CALayer, for view: TileView?, isFocused: Bool) {
-        guard let view, view.frame != .zero else {
+    func updateHighlight(focusedRect: CGRect?, hoveredRect: CGRect?, cornerRadius: CGFloat, borderWidth: CGFloat) {
+        updateLayer(focusedLayer, focusedRect, cornerRadius, borderWidth, isFocused: true)
+        updateLayer(hoveredLayer, hoveredRect, cornerRadius, borderWidth, isFocused: false)
+    }
+
+    private func highlightRect(_ view: TileView?) -> CGRect? {
+        guard let view, view.frame != .zero else { return nil }
+        return view.highlightFrame.offsetBy(dx: view.frame.origin.x, dy: view.frame.origin.y)
+    }
+
+    private func updateLayer(_ highlightLayer: CALayer, _ rect: CGRect?, _ cornerRadius: CGFloat, _ borderWidth: CGFloat, isFocused: Bool) {
+        guard let rect else {
             highlightLayer.isHidden = true
             return
         }
-        let hf = view.highlightFrame
-        let rect = CGRect(
-            x: view.frame.origin.x + hf.origin.x,
-            y: view.frame.origin.y + hf.origin.y,
-            width: hf.width,
-            height: hf.height
-        )
         highlightLayer.frame = rect
-        highlightLayer.cornerRadius = Appearance.cellCornerRadius
+        highlightLayer.cornerRadius = cornerRadius
         highlightLayer.backgroundColor = (isFocused
             ? Appearance.highlightFocusedBackgroundColor
             : Appearance.highlightHoveredBackgroundColor).cgColor
         highlightLayer.borderColor = (isFocused
             ? Appearance.highlightFocusedBorderColor
             : Appearance.highlightHoveredBorderColor).cgColor
-        highlightLayer.borderWidth = Appearance.highlightBorderWidth
+        highlightLayer.borderWidth = borderWidth
         highlightLayer.isHidden = false
     }
 }

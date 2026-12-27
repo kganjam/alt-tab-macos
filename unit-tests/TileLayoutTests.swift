@@ -51,6 +51,38 @@ final class TileLayoutTests: XCTestCase {
         return CGFloat(80 + extra)
     }
 
+    func testTitlesPaneTakesFreeScreenWidthBeforeGridWidth() throws {
+        // built-in display: 0.9 of the screen is already used, so the grid gives up most of the pane's width
+        XCTAssertEqual(TileLayoutTestable.gridWidth(1794, panelWidthMax: 1938, sideWidth: 536), 1402)
+        // wide display: the panel has room to grow, so the grid keeps its width
+        XCTAssertEqual(TileLayoutTestable.gridWidth(1700, panelWidthMax: 3700, sideWidth: 536), 1700)
+        XCTAssertEqual(TileLayoutTestable.gridWidth(1794, panelWidthMax: 1700, sideWidth: 0), 1794, "no pane: unchanged")
+    }
+
+    func testVisibleRowsIncludePartlyVisibleOnes() throws {
+        XCTAssertEqual(TileLayoutTestable.visibleRows(0, 100, 24, 350), 0..<5)
+        XCTAssertEqual(TileLayoutTestable.visibleRows(36, 100, 24, 350), 1..<6)
+        XCTAssertEqual(TileLayoutTestable.visibleRows(8300, 100, 24, 350), 345..<350)
+    }
+
+    func testVisibleRowsStayInTheList() throws {
+        XCTAssertEqual(TileLayoutTestable.visibleRows(0, 100, 24, 2), 0..<2)
+        XCTAssertEqual(TileLayoutTestable.visibleRows(0, 100, 24, 0), 0..<0)
+        // the list got shorter (search) while scrolled to its end
+        XCTAssertEqual(TileLayoutTestable.visibleRows(8300, 100, 24, 10), 10..<10)
+        XCTAssertEqual(TileLayoutTestable.visibleRows(-10, 100, 24, 10), 0..<4)
+    }
+
+    /// The pane has one more row than fits its height; two windows in view must never share one.
+    func testVisibleRowsFitTheRecycledRows() throws {
+        for height in stride(from: CGFloat(24), through: 1100, by: 7) {
+            let rows = Int((height / 24).rounded(.up)) + 1
+            for y in stride(from: CGFloat(0), through: 500, by: 5) {
+                XCTAssertLessThanOrEqual(TileLayoutTestable.visibleRows(y, height, 24, 350).count, rows, "y=\(y) height=\(height)")
+            }
+        }
+    }
+
     func testTileWidthAddsInsetsAndKeepsTheMinimum() throws {
         XCTAssertEqual(TileLayoutTestable.tileWidth(contentWidth: 200.4, edgeInsets: 5, widthMin: 100), 210)
         XCTAssertEqual(TileLayoutTestable.tileWidth(contentWidth: 10, edgeInsets: 5, widthMin: 100.6), 101)
