@@ -20,11 +20,13 @@ State goes through a file so that either side can start, stop or crash without t
 {"version": 1,
  "windows": {"1234": {"project": ["A", "B"], "machine": "box-1"}},
  "colors": {"project": {"A": "#ff9f0a"}},
+ "numbers": {"project": {"A": 2}},
  "spaces": {"4": {"number": 2, "name": "A", "color": "#ff9f0a", "url": "example://desktop?id=4"}}}
 ```
 
 * `windows`: by window id (`CGWindowID`), attributes and their values: a string, or a list whose first is the one the window shows now. The first decides its color, and which filter shows it.
 * `colors`: by attribute and value, `#rrggbb`.
+* `numbers`: by attribute and value, 1 to 9: the key that shows only that value while AltTab is open. Best kept the same from day to day.
 * `spaces`: the Desktops by space id. `number` and `name` are shown; the number should stay with the Desktop when macOS rearranges them. `url` is opened, in the background, when the user asks to go there. Without `url` AltTab focuses the Desktop's most recently used window it knows.
 
 Write it atomically (to a temporary file, then rename).

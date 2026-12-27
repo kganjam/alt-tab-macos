@@ -28,7 +28,7 @@ class SidePane: FlippedView {
     private static let rowHeight = CGFloat(24)
     private static let gap = CGFloat(8)
     private static let windowsPerSpace = 8
-    private static let chipLinesMax = 5
+    private static let valueLinesMax = 12
     private var items = [Item]()
     private var cells = [SidePaneCell]()
     private var usedCells = 0
@@ -118,28 +118,32 @@ class SidePane: FlippedView {
         let onlyValue = shown.flatMap { !$0.isInverted && $0.values.count == 1 ? $0.values.first : nil }
         add(CGRect(x: 0, y: y, width: headingWidth, height: Self.rowHeight), shown == nil ? nil : .showAll, help: everything,
             text: shown.map(Self.sentence) ?? attribute.capitalized, color: onlyValue.flatMap { WindowAttributes.color(attribute, $0) }, style: .heading)
+        // the most recently used first, down the columns; "All" is above them, with the heading's meaning
         let all = NSLocalizedString("All", comment: "")
-        let widths = [SidePaneCell.chipWidth(all, frame.width)] + chips.map { SidePaneCell.chipWidth($0.text, frame.width) }
-        let places = SidePaneLayoutTestable.flow(widths, width: frame.width, gap: 6)
-        var lines = 0
-        for (i, place) in places.enumerated() where place.line < Self.chipLinesMax {
-            lines = place.line + 1
-            let chipFrame = CGRect(x: place.x, y: y + Self.rowHeight + 2 + CGFloat(place.line) * (Self.rowHeight + 4), width: widths[i], height: Self.rowHeight)
-            guard i > 0 else {
-                add(chipFrame, .toggleAll, help: shown == nil ? NSLocalizedString("Turn everything off, then turn on what you want to see", comment: "") : everything,
-                    text: all, color: nil, style: .chip(shown == nil))
+        let rows = [(value: String?.none, text: all, color: NSColor?.none)] + chips.map { (value: String?.some($0.value), text: $0.text, color: $0.color) }
+        let (columns, lines) = SidePaneLayoutTestable.grid(rows.count, width: frame.width, minWidth: SidePaneCell.valueWidthMin, gap: 6, maxLines: Self.valueLinesMax)
+        let numbers = WindowAttributes.current.numbers[attribute] ?? [:]
+        let width = ((frame.width - CGFloat(columns - 1) * 6) / CGFloat(columns)).rounded(.down)
+        for (i, row) in rows.enumerated() {
+            let rowFrame = CGRect(x: CGFloat(i / lines) * (width + 6), y: y + Self.rowHeight + 2 + CGFloat(i % lines) * (Self.rowHeight + 2), width: width, height: Self.rowHeight)
+            guard let value = row.value else {
+                add(rowFrame, .toggleAll, help: shown == nil ? NSLocalizedString("Hide everything, then show what you want to see", comment: "") : everything,
+                    text: all, color: nil, style: .value(isOn: shown == nil, isOnly: nil, digit: numbers.isEmpty ? nil : 0))
                 continue
             }
-            let (value, text, color) = chips[i - 1]
-            let isOn = shown?.shows(value) ?? true
-            // the box comes first: a point in it is in the chip as well
-            items.append(Item(target: .toggle(value), text: (isOn ? "[x] " : "[ ] ") + text,
-                help: String(format: isOn ? NSLocalizedString("Turn %@ off", comment: "") : NSLocalizedString("Turn %@ on", comment: ""), Self.name(value)),
-                frame: CGRect(x: chipFrame.minX, y: chipFrame.minY, width: SidePaneCell.boxZoneWidth, height: chipFrame.height)))
-            add(chipFrame, .only(value), help: WindowGroups.preview == nil && onlyValue == value ? everything : String(format: NSLocalizedString("Click to keep showing only %@, from every Desktop", comment: ""), Self.name(value)),
-                text: text, color: color, style: .chip(isOn))
+            let isOn = shown?.shows(value) ?? true, isOnly = onlyValue == value && WindowGroups.preview == nil
+            let name = Self.name(value)
+            let only = isOnly ? everything : String(format: NSLocalizedString("Click to keep showing only %@, from every Desktop", comment: ""), name)
+            // the icons come first: a point on them is on the row as well
+            func addIcon(_ target: Target, _ text: String, _ help: String, _ x: CGFloat) {
+                items.append(Item(target: target, text: text, help: help, frame: CGRect(x: x, y: rowFrame.minY, width: SidePaneCell.iconZoneWidth, height: rowFrame.height)))
+            }
+            addIcon(.toggle(value), (isOn ? "[hide] " : "[show] ") + row.text,
+                String(format: isOn ? NSLocalizedString("Hide %@", comment: "") : NSLocalizedString("Show %@ too", comment: ""), name), rowFrame.minX)
+            addIcon(.only(value), (isOnly ? "[everything] " : "[only] ") + row.text, only, rowFrame.maxX - SidePaneCell.iconZoneWidth)
+            add(rowFrame, .only(value), help: only, text: row.text, color: row.color, style: .value(isOn: isOn, isOnly: isOnly, digit: numbers[value]))
         }
-        return y + Self.rowHeight + 2 + CGFloat(lines) * (Self.rowHeight + 4) + Self.gap
+        return y + Self.rowHeight + 2 + CGFloat(lines) * (Self.rowHeight + 2) + Self.gap
     }
 
     /// The values the windows have, on any Desktop, on or off: first the one whose window was used last. The windows
@@ -319,6 +323,18 @@ class SidePane: FlippedView {
         return true
     }
 
+    /// What a click on the name with this number does; 0: every window again. False if no value here has it.
+    func pressDigit(_ digit: Int) -> Bool {
+        guard !isHidden, !values.isEmpty else { return false }
+        if digit == 0 {
+            if WindowGroups.filter != nil { perform(.showAll) }
+            return true
+        }
+        guard let value = (WindowAttributes.current.numbers[RuntimeFlags.windowColorAttribute]?.first { $0.value == digit && values.contains($0.key) }?.key) else { return false }
+        perform(.only(value))
+        return true
+    }
+
     func perform(_ target: Target) {
         Diagnostics.log("SIDEPANE", "\(target)")
         pressed = (target, TilesPanel.shared.mouseLocationOutsideOfEventStream)
@@ -363,21 +379,24 @@ class SidePane: FlippedView {
 private class SidePaneCell: FlippedView {
     enum Style: Equatable {
         case heading, window
-        /// A checkbox and a name.
-        case chip(Bool)
+        /// A value of the key: an eye (shown or hidden), its color and name, and whether it is the only one shown (nil:
+        /// nothing to mark), and the key that does what a click on it does.
+        case value(isOn: Bool, isOnly: Bool?, digit: Int?)
         case button(Bool)
     }
 
-    /// How much of a chip's left turns it on or off.
-    static let boxZoneWidth = CGFloat(26)
+    /// The part of a value's row an icon takes, at either end.
+    static let iconZoneWidth = CGFloat(26)
+    static let valueWidthMin = CGFloat(190)
 
     private static let iconSize = CGFloat(16)
     private static let dotSize = CGFloat(10)
-    private static let boxSize = CGFloat(13)
     private static let headingFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
     private static let chipFont = NSFont.systemFont(ofSize: 12, weight: .medium)
     private let mark = noAnimation { CALayer() }
-    private let check = noAnimation { CAShapeLayer() }
+    private let eye = NSImageView()
+    private let only = NSImageView()
+    private let number = TileTitleView(font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular))
     private let icon = LightImageLayer()
     private let label = TileTitleView(font: NSFont.systemFont(ofSize: 13))
 
@@ -387,26 +406,16 @@ private class SidePaneCell: FlippedView {
         layer!.delegate = NoAnimationDelegate.shared
         mark.delegate = NoAnimationDelegate.shared
         layer!.addSublayer(mark)
-        check.delegate = NoAnimationDelegate.shared
-        check.path = {
-            let path = CGMutablePath()
-            path.addLines(between: [CGPoint(x: 3, y: 6.5), CGPoint(x: 5.5, y: 9.5), CGPoint(x: 10, y: 3.5)])
-            return path
-        }()
-        check.fillColor = nil
-        check.strokeColor = NSColor.white.cgColor
-        check.lineWidth = 1.8
-        check.lineCap = .round
-        check.lineJoin = .round
-        mark.addSublayer(check)
+        for symbol in [eye, only] {
+            symbol.imageScaling = .scaleNone
+            symbol.isHidden = true
+            addSubview(symbol)
+        }
         layer!.addSublayer(icon)
         addSubview(label)
         label.usesSingleLineMode = true
-    }
-
-    static func chipWidth(_ text: String, _ max: CGFloat) -> CGFloat {
-        // 4: the label's own insets
-        min(max, buttonWidth(text) + boxZoneWidth - 8)
+        number.isHidden = true
+        addSubview(number)
     }
 
     static func buttonWidth(_ text: String, hasDot: Bool = false) -> CGFloat {
@@ -426,9 +435,11 @@ private class SidePaneCell: FlippedView {
         }
         mark.isHidden = color == nil
         mark.backgroundColor = color?.cgColor
-        mark.borderWidth = 0
-        check.isHidden = true
-        var labelX = CGFloat(8), font = NSFont.systemFont(ofSize: 13), alpha = Float(1), background: CGColor?
+        eye.isHidden = true
+        only.isHidden = true
+        number.isHidden = true
+        var labelX = CGFloat(8), font = NSFont.systemFont(ofSize: 13), labelRight = CGFloat(6), labelAlpha = CGFloat(1), background: CGColor?
+        mark.opacity = 1
         switch style {
         case .window:
             mark.frame = CGRect(x: 1, y: 5, width: 3, height: newFrame.height - 10)
@@ -437,41 +448,63 @@ private class SidePaneCell: FlippedView {
             mark.frame = CGRect(x: 8, y: (newFrame.height - Self.dotSize) / 2, width: Self.dotSize, height: Self.dotSize)
             labelX = color == nil ? 6 : 8 + Self.dotSize + 5
             font = Self.headingFont
-        case .chip(let isOn):
-            let boxColor = color ?? NSColor.systemGray
-            mark.isHidden = false
-            mark.frame = CGRect(x: 8, y: (newFrame.height - Self.boxSize) / 2, width: Self.boxSize, height: Self.boxSize)
-            mark.backgroundColor = isOn ? boxColor.cgColor : nil
-            mark.borderColor = boxColor.cgColor
-            mark.borderWidth = 1.5
-            check.isHidden = !isOn
-            labelX = Self.boxZoneWidth - 2
+        case .value(let isOn, let isOnly, let digit):
+            mark.frame = CGRect(x: Self.iconZoneWidth, y: (newFrame.height - Self.dotSize) / 2, width: Self.dotSize, height: Self.dotSize)
+            mark.opacity = isOn ? 1 : 0.4
+            labelX = Self.iconZoneWidth + (color == nil ? 0 : Self.dotSize + 5)
+            labelRight = Self.iconZoneWidth + (digit == nil ? 0 : 12)
+            if let digit { show(number, "\(digit)", newFrame.width - Self.iconZoneWidth - 12) }
             font = Self.chipFont
-            background = boxColor.withAlphaComponent(isOn ? 0.18 : 0.06).cgColor
-            alpha = isOn ? 1 : 0.6
+            background = (color ?? .systemGray).withAlphaComponent(isOnly == true ? 0.35 : isOn ? 0.14 : 0.04).cgColor
+            show(eye, isOn ? "eye" : "eye.slash", isOn ? 0.9 : 0.45, 0)
+            if let isOnly { show(only, isOnly ? "record.circle.fill" : "record.circle", isOnly ? 1 : 0.4, newFrame.width - Self.iconZoneWidth) }
+            labelAlpha = isOn ? 1 : 0.5
         case .button(let isOn):
             mark.frame = CGRect(x: 8, y: (newFrame.height - Self.dotSize) / 2, width: Self.dotSize, height: Self.dotSize)
             labelX = color == nil ? 8 : 8 + Self.dotSize + 5
             font = Self.chipFont
             background = Appearance.fontColor.withAlphaComponent(isOn ? 0.3 : 0.1).cgColor
         }
-        switch style {
-        case .chip: mark.cornerRadius = 3
-        default: mark.cornerRadius = min(mark.frame.width, mark.frame.height) / 2
-        }
+        mark.cornerRadius = min(mark.frame.width, mark.frame.height) / 2
         layer!.cornerRadius = 6
         layer!.backgroundColor = background
-        layer!.opacity = alpha
         if label.font != font {
             label.font = font
             label.fixHeight()
         }
         if label.stringValue != text { label.stringValue = text }
         if label.textColor != Appearance.fontColor { label.textColor = Appearance.fontColor }
+        label.alphaValue = labelAlpha
         label.updateTruncationModeIfNeeded()
         if label.frame.height == 0 { label.fixHeight() }
-        label.setWidth(newFrame.width - labelX - 6)
+        label.setWidth(newFrame.width - labelX - labelRight)
         assignIfDifferent(&label.frame.origin, CGPoint(x: labelX, y: ((newFrame.height - label.frame.height) / 2).rounded()))
+    }
+}
+
+private extension SidePaneCell {
+    private static var symbols = [String: NSImage]()
+
+    func show(_ number: TileTitleView, _ digit: String, _ x: CGFloat) {
+        number.isHidden = false
+        if number.stringValue != digit { number.stringValue = digit }
+        if number.textColor != Appearance.fontColor { number.textColor = Appearance.fontColor }
+        number.alphaValue = 0.6
+        number.fixHeight()
+        number.setWidth(14)
+        number.frame.origin = CGPoint(x: x, y: ((frame.height - number.frame.height) / 2).rounded())
+    }
+
+    func show(_ view: NSImageView, _ symbol: String, _ alpha: CGFloat, _ x: CGFloat) {
+        guard #available(macOS 11.0, *) else { return }
+        if Self.symbols[symbol] == nil {
+            Self.symbols[symbol] = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
+        }
+        view.isHidden = false
+        view.image = Self.symbols[symbol]
+        view.contentTintColor = Appearance.fontColor
+        view.alphaValue = alpha
+        view.frame = CGRect(x: x, y: 0, width: Self.iconZoneWidth, height: frame.height)
     }
 }
 

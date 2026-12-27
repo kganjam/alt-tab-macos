@@ -112,6 +112,13 @@ class KeyboardEvents {
         NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { (event: NSEvent) in
             let keyCode = event.type == .keyDown ? UInt32(event.keyCode) : nil
             let isARepeat = event.type == .keyDown ? event.isARepeat : false
+            // a digit in the switcher picks a value of the side pane's key; in the search field it is text
+            if let keyCode, let digit = SidePaneLayoutTestable.digit(keyCode), App.appIsBeingUsed, TilesPanel.shared.isKeyWindow, !TilesView.isSearchEditing,
+               isARepeat || TilesView.sidePane.pressDigit(digit) {
+                Diagnostics.log("KEYEVENT", "digit \(digit) isRepeat=\(isARepeat)")
+                App.noteInputCaptureActivity("digit")
+                return nil
+            }
             let shouldAbsorbEvent = handleKeyboardEvent(nil, nil, keyCode, event.modifierFlags, isARepeat, event)
             return shouldAbsorbEvent ? nil : event
         }

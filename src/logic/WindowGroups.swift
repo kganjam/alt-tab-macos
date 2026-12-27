@@ -203,6 +203,8 @@ struct WindowAttributes: Equatable {
     var windows = WindowGroups.Table()
     /// Attribute -> value -> "#rrggbb".
     var colors = [String: [String: String]]()
+    /// Attribute -> value -> the key, 1 to 9, that shows only it.
+    var numbers = [String: [String: Int]]()
     /// By space id.
     var spaces = [UInt64: Space]()
 
@@ -222,18 +224,20 @@ struct WindowAttributes: Equatable {
     static func parse(_ data: Data) -> WindowAttributes {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return WindowAttributes() }
         let colors = (root["colors"] as? [String: Any] ?? [:]).compactMapValues { ($0 as? [String: Any])?.compactMapValues { $0 as? String } }
+        let numbers = (root["numbers"] as? [String: Any] ?? [:]).compactMapValues { ($0 as? [String: Any])?.compactMapValues { ($0 as? Int).flatMap { (1...9).contains($0) ? $0 : nil } } }
         var spaces = [UInt64: Space]()
         for (key, value) in root["spaces"] as? [String: Any] ?? [:] {
             guard let id = UInt64(key), let space = value as? [String: Any], let number = space["number"] as? Int, let name = space["name"] as? String else { continue }
             spaces[id] = Space(number: number, name: name, color: space["color"] as? String, url: space["url"] as? String)
         }
-        return WindowAttributes(windows: WindowGroups.parse(root), colors: colors, spaces: spaces)
+        return WindowAttributes(windows: WindowGroups.parse(root), colors: colors, numbers: numbers, spaces: spaces)
     }
 
     static func merge(_ all: [WindowAttributes]) -> WindowAttributes {
         all.reduce(into: WindowAttributes()) { merged, next in
             merged.windows = WindowGroups.merge([merged.windows, next.windows])
             merged.colors.merge(next.colors) { $0.merging($1) { _, later in later } }
+            merged.numbers.merge(next.numbers) { $0.merging($1) { _, later in later } }
             merged.spaces.merge(next.spaces) { _, later in later }
         }
     }

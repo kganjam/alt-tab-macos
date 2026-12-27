@@ -120,4 +120,27 @@ final class SidePaneTests: XCTestCase {
         XCTAssertEqual(at.map(\.x), [0, 60, 0, 0, 0])
         XCTAssertEqual(at.map(\.line), [0, 0, 1, 2, 3])
     }
+
+    func testNumbersAndDigits() throws {
+        let a = WindowAttributes.parse(Data(##"{"numbers": {"project": {"A": 2, "B": 0, "C": "3", "D": 10}, "x": [1]}}"##.utf8))
+        XCTAssertEqual(a.numbers, ["project": ["A": 2]])
+        XCTAssertEqual(WindowAttributes.merge([a, WindowAttributes(numbers: ["project": ["A": 4, "E": 1]])]).numbers, ["project": ["A": 4, "E": 1]])
+        XCTAssertEqual([29, 18, 19, 20, 21, 23, 22, 26, 28, 25].map { SidePaneLayoutTestable.digit($0) }, Array(0...9), "kVK_ANSI_0 to 9")
+        XCTAssertEqual([82, 83, 92].map { SidePaneLayoutTestable.digit($0) }, [0, 1, 9], "the keypad")
+        XCTAssertNil(SidePaneLayoutTestable.digit(50), "`")
+        XCTAssertNil(SidePaneLayoutTestable.digit(24), "=")
+    }
+
+    func testGridFillsColumns() throws {
+        func grid(_ count: Int, _ width: CGFloat) -> [Int] {
+            let g = SidePaneLayoutTestable.grid(count, width: width, minWidth: 190, gap: 6, maxLines: 12)
+            return [g.columns, g.lines]
+        }
+        XCTAssertEqual(grid(13, 386), [2, 7])
+        XCTAssertEqual(grid(12, 385), [1, 12])
+        XCTAssertEqual(grid(13, 385), [2, 7], "too many for one column: none is left out")
+        XCTAssertEqual(grid(1, 800), [1, 1])
+        XCTAssertEqual(grid(3, 100), [1, 3], "narrower than one: still one column")
+        XCTAssertEqual(grid(12, 600), [3, 4])
+    }
 }
