@@ -152,6 +152,10 @@ class CliServer {
            let index = Int(rawValue.dropFirst("--side-pane-rest=".count)) {
             return App.appIsBeingUsed && TilesView.sidePane.rest(on: index < 0 ? nil : index) ? noOutput : error
         }
+        if rawValue.hasPrefix("--side-pane-digit="),
+           let digit = Int(rawValue.dropFirst("--side-pane-digit=".count)) {
+            return App.appIsBeingUsed && TilesView.sidePane.pressDigit(digit) ? noOutput : error
+        }
         if let output = runWindowCommand(rawValue) {
             return output
         }
@@ -368,7 +372,7 @@ class CliServer {
 class CliClient {
     // An argument missing from these lists launches a second AltTab instead of reaching the server
     private static let exactCommands: Set<String> = ["--list", "--detailed-list", "--selection-state", "--hide", "--focus-target", "--side-pane"]
-    private static let prefixCommands = ["--select=", "--select-index=", "--select-and-focus=", "--focus=", "--focus-newest=", "--newest-wid=", "--focusUsingLastFocusOrder=", "--show=", "--dump-thumbnails=", "--side-pane-press=", "--side-pane-rest="] + CliServer.windowCommands.map { $0.prefix }
+    private static let prefixCommands = ["--select=", "--select-index=", "--select-and-focus=", "--focus=", "--focus-newest=", "--newest-wid=", "--focusUsingLastFocusOrder=", "--show=", "--dump-thumbnails=", "--side-pane-press=", "--side-pane-rest=", "--side-pane-digit="] + CliServer.windowCommands.map { $0.prefix }
 
     static func detectCommand() -> String? {
         let args = CommandLine.arguments

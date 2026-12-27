@@ -12,6 +12,7 @@ class SpacesEvents {
         throttler.throttleOrProceed {
             Logger.debug { notification.name.rawValue }
             Spaces.refresh()
+            UnlistedWindows.review()
             Windows.requestZOrderReview(reason: "space-changed", fullDelayMs: 300)
             // Workaround for Safari full-screen videos
             // when full-screening a video, Safari spawns a second full-screen window called "Safari"

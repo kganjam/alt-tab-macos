@@ -49,3 +49,44 @@ enum WindowTokens {
         }
     }
 }
+
+/// The windows WindowServer has and AltTab does not list: they are on a Desktop not visited since AltTab started, and
+/// no token leads to them. Their app is not one with no open window, which would be a tile on every Desktop.
+enum UnlistedWindows {
+    /// The apps with such a window on another Desktop. Main thread.
+    private(set) static var pids = Set<pid_t>()
+    private static let queue = DispatchQueue(label: "unlistedWindows", qos: .utility)
+    private static let throttler = Throttler(delayInMs: 1000)
+
+    /// Main thread. Also asks the apps with one on the Desktop you are on now for it, so a visit is enough: before,
+    /// AltTab had to be opened there.
+    static func review() {
+        throttler.throttleOrProceed {
+            let known = Set(Windows.list.compactMap(\.cgWindowId))
+            let all = Spaces.idsAndIndexes.map { $0.0 }, visible = Spaces.visibleSpaces
+            queue.async {
+                let here = Set(Spaces.windowsInSpaces(visible)), unlisted = Spaces.windowsInSpaces(all).filter { !known.contains($0) }
+                let owners = owners(unlisted)
+                DispatchQueue.main.async {
+                    // One here that AltTab still leaves out after asking is no window you use.
+                    pids = Set(owners.filter { !here.contains($0.key) }.values)
+                    let near = Set(owners.filter { here.contains($0.key) }.values)
+                    if !owners.isEmpty { Diagnostics.log("AXTOKENS", "not listed: \(owners.count) windows; apps with one here: \(near.count), elsewhere: \(pids.count)") }
+                    Applications.list.filter { near.contains($0.pid) }.forEach(Applications.manuallyUpdateWindows)
+                }
+            }
+        }
+    }
+
+    /// The app of each that could be a window you use: a normal level, not see-through, not tiny.
+    private static func owners(_ ids: [CGWindowID]) -> [CGWindowID: pid_t] {
+        guard !ids.isEmpty, let array = CFArrayCreate(nil, UnsafeMutablePointer(mutating: ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }), ids.count, nil),
+              let windows = CGWindowListCreateDescriptionFromArray(array) as? [[CFString: Any]] else { return [:] }
+        return windows.reduce(into: [:]) { owners, window in
+            guard window[kCGWindowLayer] as? Int == 0, window[kCGWindowAlpha] as? Double ?? 1 > 0,
+                  let bounds = window[kCGWindowBounds] as? [String: Double], bounds["Width"] ?? 0 > 100, bounds["Height"] ?? 0 > 100,
+                  let id = window[kCGWindowNumber] as? CGWindowID, let pid = window[kCGWindowOwnerPID] as? pid_t else { return }
+            owners[id] = pid
+        }
+    }
+}

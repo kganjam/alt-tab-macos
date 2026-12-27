@@ -59,7 +59,7 @@ A request is one UTF-8 JSON object sent to the `CFMessagePort` named `com.lwouis
 
 **Changes.** New ops, new optional fields and new codes do not change the version: look in `ops`, and ignore what you do not know. The version goes up when something here changes its meaning. An AltTab without this API answers a request with the string `"error"`.
 
-The `--verb` command line (`--detailed-list`, `--focus=<id>`, …) uses the same port and stays for scripts; `--side-pane`, `--side-pane-press=<index>` and `--side-pane-rest=<index>` are for checking the titles pane from a shell. None of these are part of the API.
+The `--verb` command line (`--detailed-list`, `--focus=<id>`, …) uses the same port and stays for scripts; `--side-pane`, `--side-pane-press=<index>`, `--side-pane-rest=<index>` and `--side-pane-digit=<0-9>` are for checking the titles pane from a shell. None of these are part of the API.
 
 ## Why two programs
 

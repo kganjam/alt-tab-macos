@@ -53,6 +53,8 @@ class Window {
     var size: CGSize?
     var spaceIds = [CGSSpaceID.max]
     var spaceIndexes = [SpaceIndex.max]
+    /// What WindowServer last said; [] until it said something. See `WindowSpaceTestable`.
+    private(set) var knownSpaceIds = [CGSSpaceID]()
     var screenId: ScreenUuid?
     var axUiElement: AXUIElement?
     private var fastFocusAxElement: AXUIElement?
@@ -74,6 +76,7 @@ class Window {
         self.axUiElement = axUiElement
         self.application = application
         cgWindowId = wid
+        self.isMinimized = isMinimized ?? false
         self.updateSpacesAndScreen()
         updateFromAxAttributes(title, size, position, isFullscreen, isMinimized)
         debugId = "\(self.application.debugId) (wid:\(cgWindowId) title:\(self.title))"
@@ -1727,9 +1730,14 @@ class Window {
         // to interact with. Default to the currently visible spaces so
         // the window appears in the panel; if/when AX fires another
         // event for this window, updateSpaces re-runs with the now-
-        // populated CGS result.
+        // populated CGS result. A minimized window is on none for as
+        // long as it is minimized: it stays where it was.
         if spaceIds.isEmpty {
-            spaceIds = Spaces.visibleSpaces
+            let siblings = knownSpaceIds.isEmpty && isMinimized ? Windows.list.filter { $0.application.pid == application.pid && !$0.knownSpaceIds.isEmpty }.map(\.knownSpaceIds) : []
+            spaceIds = WindowSpaceTestable.home(known: knownSpaceIds, isMinimized: isMinimized, siblings: siblings,
+                                                existing: Spaces.idsAndIndexes.map { $0.0 }, visible: Spaces.visibleSpaces)
+        } else {
+            knownSpaceIds = spaceIds
         }
         self.spaceIds = spaceIds
         self.spaceIndexes = spaceIds.compactMap { spaceId in Spaces.idsAndIndexes.first { $0.0 == spaceId }?.1 }

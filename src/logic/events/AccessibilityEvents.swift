@@ -375,6 +375,7 @@ class AccessibilityEvents {
             Windows.moveWindowToEndOfFocusOrder(window, reason: type)
         } else if type == kAXWindowDeminiaturizedNotification {
             window.isMinimized = false
+            window.updateSpacesAndScreen()
             // Restored: its frozen thumbnail is now stale and it's capturable
             // again (no longer minimized) — pull a fresh capture forward now
             // instead of waiting out the tier cadence.

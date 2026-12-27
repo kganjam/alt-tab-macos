@@ -107,6 +107,17 @@ AltTab doesn’t communicate to any server for so-called telemetry. AltTab will 
 
 AltTab has been designed to take as few resources as possible on the user computer. The app itself is kept as small as possible. CPU usage is kept to a minimum, especially while in the background. The goal is to respect the user and try to have no negative impact on their experience.
 
+## A window or an app on every Desktop
+
+The switcher shows the windows of the Desktop you are on ("Show windows from Spaces: Visible"). What still shows on every one, and where to change it:
+
+* __An app with no open window__ (its icon, at the end): Settings → Controls → a shortcut → "Show apps with no open window" → Hide. For one app: Settings → Exceptions → add it → Hide "When no open window".
+* __A minimized window__ belongs to the Desktop it was minimized on. To leave them all out: Settings → Controls → a shortcut → "Show minimized windows" → Hide.
+* __An app macOS puts on every Desktop__: right-click its Dock icon → Options → Assign To → None.
+* __One app, always__: Settings → Exceptions → add it → Hide "Always".
+
+Settings → Controls is per shortcut: change each one you use.
+
 ## CLI usage
 
 You can run CLI commands directly on the executable inside the .app bundle (e.g. `/Applications/AltTab.app/Contents/MacOS/AltTab`)

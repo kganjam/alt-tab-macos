@@ -2283,7 +2283,8 @@ class Windows {
         var parWindowsQueried = 0
         var parTitlesObtained = 0
         for window in list {
-            if shouldRefreshWindowSpaces {
+            // One minimized before AltTab started goes by its app's other windows, which may have come since.
+            if shouldRefreshWindowSpaces || (window.isMinimized && window.knownSpaceIds.isEmpty) {
                 window.updateSpacesAndScreen()
             }
             if window.isParallelsCoherenceWindow {
@@ -2536,6 +2537,7 @@ class Windows {
         if Preferences.showHiddenWindows[App.shortcutIndex] == .hide && window.isHidden { reasons.append("hidden") }
         if window.isWindowlessApp {
             if Preferences.showWindowlessApps[App.shortcutIndex] == .hide { reasons.append("windowlessApp") }
+            if UnlistedWindows.pids.contains(window.application.pid) { reasons.append("windowsOnAnotherSpace") }
         } else {
             let isInVisibleSpace = isWindowInVisibleSpace(window, visibleWindowIds)
             if Preferences.showFullscreenWindows[App.shortcutIndex] == .hide && window.isFullscreen { reasons.append("fullscreen") }

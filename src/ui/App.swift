@@ -497,6 +497,7 @@ class App: AppCenterApplication {
             hideAllTooltips()
             MainMenu.toggle(true)
             WindowTokens.save()
+            UnlistedWindows.review()
         }
     }
 
