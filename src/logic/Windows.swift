@@ -2514,9 +2514,13 @@ class Windows {
         }.sorted { $0.lastFocusOrder < $1.lastFocusOrder }
     }
 
-    /// The tiles there are when the session is not narrowed to a group.
-    static func shownWithoutGroups() -> [Window] {
-        list.filter { displayHideReasons($0, nil, true).allSatisfy { $0 == "notInWindowGroup" } }
+    /// The windows a filter could show: on any Space, in a group or not.
+    static func filterable() -> [Window] {
+        list.filter { displayHideReasons($0, nil, true).allSatisfy { ["notInVisibleSpace", "notInWindowGroup"].contains($0) } }
+    }
+
+    static func hasTiles() -> Bool {
+        list.contains { isDisplayableForCurrentUi($0) }
     }
 
     private static func displayHideReasons(_ window: Window, _ visibleWindowIds: Set<CGWindowID>?, _ includeSearch: Bool) -> [String] {
@@ -2536,7 +2540,8 @@ class Windows {
             let isInVisibleSpace = isWindowInVisibleSpace(window, visibleWindowIds)
             if Preferences.showFullscreenWindows[App.shortcutIndex] == .hide && window.isFullscreen { reasons.append("fullscreen") }
             if Preferences.showMinimizedWindows[App.shortcutIndex] == .hide && window.isMinimized { reasons.append("minimized") }
-            if Preferences.spacesToShow[App.shortcutIndex] == .visible && !isInVisibleSpace { reasons.append("notInVisibleSpace") }
+            let isEverySpace = App.appIsBeingUsed && WindowGroups.showsEverySpace
+            if Preferences.spacesToShow[App.shortcutIndex] == .visible && !isInVisibleSpace && !isEverySpace { reasons.append("notInVisibleSpace") }
             if Preferences.spacesToShow[App.shortcutIndex] == .nonVisible && isInVisibleSpace { reasons.append("inVisibleSpace") }
             if Preferences.screensToShow[App.shortcutIndex] == .showingAltTab && !window.isOnScreen(NSScreen.preferred) { reasons.append("notOnAltTabScreen") }
             if !Preferences.showTabsAsWindows && window.isTabbed { reasons.append("tabbed") }
@@ -2616,6 +2621,9 @@ class Windows {
            Preferences.windowOrder[App.shortcutIndex] != .recentlyFocused,
            let lastFocusedOrderWindowIndex = getLastFocusedOrderWindowIndex() {
             updateSelectedAndHoveredWindowIndex(lastFocusedOrderWindowIndex)
+        } else if WindowGroups.effective != nil, let first = visibleWindowIndexes().first, list[first].cgWindowId != App.sessionSourceWid {
+            // the window in front is not among those shown: the most recent of them is the one to go to
+            updateSelectedAndHoveredWindowIndex(first)
         } else {
             // edge-case: when the 2 most recently focused windows are both minimized, select the first
             if list.count >= 2 && list[0].isMinimized && list[1].isMinimized {

@@ -22,7 +22,7 @@ enum WindowTokens {
         let timer = LightweightTimer()
         let found = tokens.compactMap { wid, token -> AXUIElement? in
             guard let element = _AXUIElementCreateWithRemoteToken(token as CFData)?.takeRetainedValue(),
-                  let actual = try? element.cgWindowId(), String(actual) == wid else { return nil }
+                  let actual = try? element.cgWindowId(), "\(actual)" == wid else { return nil }
             return element
         }
         Diagnostics.log("AXTOKENS", "pid=\(pid) saved=\(tokens.count) found=\(found.count) took=\(Int(timer.elapsedMilliseconds))ms")
@@ -40,7 +40,7 @@ enum WindowTokens {
             var table = Table()
             for (pid, wid, element) in windows {
                 guard let token = _AXUIElementRemoteTokenCreate(element)?.takeRetainedValue() else { continue }
-                table[String(pid), default: [:]][String(wid)] = token as Data
+                table[String(pid), default: [:]]["\(wid)"] = token as Data
             }
             guard table != written, let data = try? JSONEncoder().encode(table) else { return }
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

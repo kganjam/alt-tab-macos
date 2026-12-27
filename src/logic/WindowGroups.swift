@@ -21,6 +21,37 @@ struct WindowGroup: Equatable {
     let members: Set<CGWindowID>
 }
 
+/// Which values of an attribute are on. A window counts with its first value, the one it is colored by, and as
+/// `other` when it has none.
+struct WindowFilter: Equatable {
+    static let other = ""
+
+    let attribute: String
+    /// The values that are on, or when `isInverted`, those that are off.
+    var values: Set<String>
+    var isInverted: Bool
+
+    func shows(_ value: String) -> Bool { values.contains(value) != isInverted }
+
+    /// `value` alone, or everything again when it is alone already.
+    static func only(_ value: String, _ attribute: String, _ now: WindowFilter?) -> WindowFilter? {
+        let alone = WindowFilter(attribute: attribute, values: [value], isInverted: false)
+        return now == alone ? nil : alone
+    }
+
+    /// `value` on or off, the others as they are. `all`: the values there are now; with all of them on, no filter.
+    static func toggling(_ value: String, _ attribute: String, _ now: WindowFilter?, all: [String]) -> WindowFilter? {
+        var filter = now ?? WindowFilter(attribute: attribute, values: [], isInverted: true)
+        filter.values.formSymmetricDifference([value])
+        return Set(all + [value]).allSatisfy(filter.shows) ? nil : filter
+    }
+
+    /// Everything on, or everything off when it is on.
+    static func togglingAll(_ attribute: String, _ now: WindowFilter?) -> WindowFilter? {
+        now == nil ? WindowFilter(attribute: attribute, values: [], isInverted: false) : nil
+    }
+}
+
 enum WindowGroups {
     /// Window id -> attribute -> values.
     typealias Table = [CGWindowID: [String: [String]]]
@@ -28,17 +59,25 @@ enum WindowGroups {
     /// The group of the session in progress, set when a session starts (`begin`); nil when the
     /// shortcut is not grouped.
     private(set) static var current: WindowGroup?
-    /// The one value of `windowColorAttribute` the user narrowed this session to, in the side pane's key.
-    private(set) static var filter: WindowGroup?
+    /// What the user turned on or off in the side pane's key, or asked for through the API; nil: everything is on.
+    private(set) static var filter: WindowFilter?
+    /// The filter that sessions start with, until everything is on again; nil when a filter lasts for one session.
+    private(set) static var kept: WindowFilter?
+    /// While the pointer rests on a name of the key: what a click there would show. Not a choice yet.
+    static var preview: WindowFilter?
+    static var effective: WindowFilter? { preview ?? filter }
 
     /// Main thread, when a session starts: the group of `sourceWid` (the window in front) for the
     /// shortcut's attribute, if it has one.
     static func begin(_ shortcutIndex: Int, _ sourceWid: CGWindowID?) {
         let attribute = RuntimeFlags.windowGroupAttribute(shortcutIndex)
         filter = nil
+        preview = nil
         WindowAttributes.refresh()
         guard !attribute.isEmpty else {
             current = nil
+            // a shortcut with a group of its own says what it shows; the others start with what was kept
+            filter = kept
             return
         }
         current = group(attribute, anchor: sourceWid, in: AttributeFiles.table())
@@ -46,26 +85,42 @@ enum WindowGroups {
             ?? "shortcut \(shortcutIndex + 1): window #\(sourceWid ?? 0) has no \(attribute); not grouped")
     }
 
-    /// Whether `window` is shown by the session's group (always, when the session is not grouped).
+    /// Whether `window` is shown by the session's group and filter (always, when it has neither).
     static func admits(_ wid: CGWindowID?) -> Bool {
-        [current, filter].allSatisfy { group in group.map { wid.map($0.members.contains) ?? false } ?? true }
+        if let current, !(wid.map(current.members.contains) ?? false) { return false }
+        guard let filter = effective else { return true }
+        return filter.shows(WindowAttributes.current.value(filter.attribute, wid) ?? WindowFilter.other)
     }
 
-    /// The one value of `attribute` the session shows, by its shortcut or by the side pane.
-    static func narrowed(to attribute: String) -> String? {
-        [filter, current].compactMap { $0 }.first { $0.attribute == attribute }?.value
+    /// A filter that picks values shows their windows on every Space: a project is a project wherever its windows are.
+    /// One that only leaves some out stays on the Spaces the shortcut shows.
+    static var showsEverySpace: Bool { effective.map { !$0.isInverted } ?? false }
+
+    static var isKept: Bool { filter != nil && filter == kept }
+
+    /// What the side pane's key shows of `attribute`: the filter, or the shortcut's group when it is by that attribute.
+    static func shown(_ attribute: String) -> WindowFilter? {
+        if let effective { return effective }
+        return current.flatMap { $0.attribute == attribute ? WindowFilter(attribute: attribute, values: [$0.value], isInverted: false) : nil }
     }
 
-    /// Shows only the windows of this value (their first: the one they are colored by), or every window again when
-    /// the session is narrowed to it already.
-    static func toggle(_ attribute: String, _ value: String) {
-        let wasNarrowed = narrowed(to: attribute) == value
-        if current?.attribute == attribute { current = nil }
-        filter = wasNarrowed ? nil : WindowGroup(attribute: attribute, value: value, members: Set(WindowAttributes.current.windows.compactMap { $0.value[attribute]?.first == value ? $0.key : nil }))
+    /// Main thread: the session shows this from now on; nil is everything. A kept filter changes with it.
+    static func set(_ newFilter: WindowFilter?) {
+        let wasKept = isKept
+        // a shortcut's group by the same attribute is what is being changed; everything is everything
+        if newFilter == nil || current?.attribute == newFilter?.attribute { current = nil }
+        preview = nil
+        filter = newFilter
+        if wasKept { kept = newFilter }
     }
 
-    static func showAll() {
-        current = nil
+    /// Keeps this filter from now on, or none.
+    static func keep(_ newFilter: WindowFilter?) {
+        kept = newFilter
+    }
+
+    /// The kept filter has nothing to show: this session shows every window.
+    static func skipFilter() {
         filter = nil
     }
 
@@ -141,6 +196,8 @@ struct WindowAttributes: Equatable {
         let number: Int
         let name: String
         let color: String?
+        /// What to open to go there; without one, AltTab focuses its most recently used window.
+        var url: String?
     }
 
     var windows = WindowGroups.Table()
@@ -168,7 +225,7 @@ struct WindowAttributes: Equatable {
         var spaces = [UInt64: Space]()
         for (key, value) in root["spaces"] as? [String: Any] ?? [:] {
             guard let id = UInt64(key), let space = value as? [String: Any], let number = space["number"] as? Int, let name = space["name"] as? String else { continue }
-            spaces[id] = Space(number: number, name: name, color: space["color"] as? String)
+            spaces[id] = Space(number: number, name: name, color: space["color"] as? String, url: space["url"] as? String)
         }
         return WindowAttributes(windows: WindowGroups.parse(root), colors: colors, spaces: spaces)
     }

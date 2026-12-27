@@ -31,7 +31,8 @@ original project, see **`UPSTREAM.md`**. Subsystems and where they live:
   `docs/introduction.md` ("Window groups and fn as a hold key"). Log tag `GROUP`.
 - Colors and other Desktops (`windowColorAttribute`, `titlesPaneOtherSpaces`): outlines on the tiles, and
   `src/ui/main-window/SidePane.swift` around the titles (key above, other Desktops below). Check it from a
-  shell with `--show=0`, `--side-pane`, `--side-pane-press=<index>`. Log tag `SIDEPANE`.
+  shell with `--show=0`, `--side-pane`, `--side-pane-press=<index>`, `--side-pane-rest=<index>`. Log tag `SIDEPANE`.
+- What passes between AltTab and another program (the owner's Gestalt) is `docs/api.md`, and nothing else is.
 - A window changed size: log tag `RESIZE` (AltTab itself never resizes one).
 - Shortcuts & key repeat: `src/logic/ATShortcut.swift`, `src/logic/events/KeyboardEvents*.swift`,
   `src/logic/hold-to-cycle/` (holding ⌘⇥ / ⌘` keeps cycling at an accelerating pace; it polls the

@@ -1270,9 +1270,29 @@ class App: AppCenterApplication {
         refreshUi()
     }
 
-    static func refreshUi(_ preserveScrollPosition: Bool = false) {
+    /// The switcher shows this from now on, and now if it is open; nil is everything.
+    static func keepFilter(_ filter: WindowFilter?) {
+        WindowGroups.keep(filter)
         guard appIsBeingUsed else { return }
-        let preservedScrollOrigin = preserveScrollPosition ? TilesView.currentScrollOrigin() : nil
+        WindowGroups.set(filter)
+        showOtherGroup()
+    }
+
+    /// The preview of another group ended: the tiles as they were, with the window that was selected.
+    static func showGroupAgain(_ selectedWid: CGWindowID?, _ scrollOrigin: CGPoint) {
+        guard appIsBeingUsed else { return }
+        guard Windows.updatesBeforeShowing() else { hideUi(); return }
+        if let index = (Windows.list.firstIndex { $0.cgWindowId == selectedWid && selectedWid != nil && Windows.isDisplayableForCurrentUi($0) }) {
+            Windows.updateSelectedAndHoveredWindowIndex(index)
+        } else {
+            Windows.setInitialSelectedAndHoveredWindowIndex()
+        }
+        refreshUi(true, scrollOrigin)
+    }
+
+    static func refreshUi(_ preserveScrollPosition: Bool = false, _ scrollOrigin: CGPoint? = nil) {
+        guard appIsBeingUsed else { return }
+        let preservedScrollOrigin = preserveScrollPosition ? scrollOrigin ?? TilesView.currentScrollOrigin() : nil
         Windows.updateSelectedWindow()
         guard appIsBeingUsed else { return }
         TilesPanel.shared.updateContents(preservedScrollOrigin)
@@ -1375,6 +1395,7 @@ class App: AppCenterApplication {
             isFirstSummon = false
             App.shortcutIndex = shortcutIndex
             WindowGroups.begin(shortcutIndex, sessionSourceWid)
+            TilesView.forgetGridBeforeNarrowing()
             let shouldStartInSearchMode = Preferences.shortcutStyle == .searchOnRelease
             TilesView.startSearchSession(shouldStartInSearchMode)
             if shouldStartInSearchMode {
@@ -1382,6 +1403,10 @@ class App: AppCenterApplication {
             }
             let afterSearchAt = CFAbsoluteTimeGetCurrent()
             if !Windows.updatesBeforeShowing() { hideUi(); return }
+            if WindowGroups.filter != nil && !Windows.hasTiles() {
+                WindowGroups.skipFilter()
+                if !Windows.updatesBeforeShowing() { hideUi(); return }
+            }
             let afterWindowsAt = CFAbsoluteTimeGetCurrent()
             Windows.setInitialSelectedAndHoveredWindowIndex()
             let afterSelectionAt = CFAbsoluteTimeGetCurrent()

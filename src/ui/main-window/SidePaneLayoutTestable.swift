@@ -34,6 +34,16 @@ enum SidePaneLayoutTestable {
         min(needed, max(available * 0.4, available - titles)).rounded(.down)
     }
 
+    /// Each value once with its number of windows, in the order given (most recently used first); `last` at the end.
+    static func counted(_ values: [String], last: String) -> [(value: String, count: Int)] {
+        var counts = [String: Int](), order = [String]()
+        for value in values {
+            if counts[value] == nil { order.append(value) }
+            counts[value, default: 0] += 1
+        }
+        return (order.filter { $0 != last } + (counts[last] == nil ? [] : [last])).map { ($0, counts[$0]!) }
+    }
+
     /// Chips of these widths in lines of `width`: each one's x and line. One wider than the line gets a line of its own.
     static func flow(_ widths: [CGFloat], width: CGFloat, gap: CGFloat) -> [(x: CGFloat, line: Int)] {
         var x = CGFloat(0), line = 0

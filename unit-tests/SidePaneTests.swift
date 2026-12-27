@@ -20,19 +20,73 @@ final class SidePaneTests: XCTestCase {
         XCTAssertEqual(merged.windows, a.windows)
     }
 
-    func testTogglingAValueShowsTheWindowsOfThatColorThenAll() throws {
+    private func filter(_ values: Set<String>, inverted: Bool = false) -> WindowFilter {
+        WindowFilter(attribute: "project", values: values, isInverted: inverted)
+    }
+
+    func testANameShowsOnlyItsWindowsAndAgainEverything() throws {
+        XCTAssertEqual(WindowFilter.only("A", "project", nil), filter(["A"]))
+        XCTAssertEqual(WindowFilter.only("B", "project", filter(["A"])), filter(["B"]))
+        XCTAssertEqual(WindowFilter.only("A", "project", filter(["A", "B"])), filter(["A"]))
+        XCTAssertNil(WindowFilter.only("A", "project", filter(["A"])))
+    }
+
+    func testABoxTurnsOneValueOnOrOff() throws {
+        let all = ["A", "B", "C", WindowFilter.other]
+        let withoutA = WindowFilter.toggling("A", "project", nil, all: all)
+        XCTAssertEqual(withoutA, filter(["A"], inverted: true))
+        XCTAssertEqual(withoutA?.shows("new"), true, "a value that comes later is on")
+        XCTAssertNil(WindowFilter.toggling("A", "project", withoutA, all: all))
+        XCTAssertEqual(WindowFilter.toggling("B", "project", filter(["A"]), all: all), filter(["A", "B"]))
+        XCTAssertEqual(WindowFilter.toggling("A", "project", filter(["A"]), all: all), filter([]))
+        XCTAssertNil(WindowFilter.toggling("C", "project", filter(["A", "B", WindowFilter.other]), all: all), "everything is on again")
+    }
+
+    func testAllTurnsEverythingOffThenOn() throws {
+        let off = WindowFilter.togglingAll("project", nil)
+        XCTAssertEqual(off, filter([]))
+        XCTAssertEqual(["A", WindowFilter.other].map { off!.shows($0) }, [false, false])
+        XCTAssertNil(WindowFilter.togglingAll("project", off))
+        XCTAssertNil(WindowFilter.togglingAll("project", filter(["A"], inverted: true)))
+    }
+
+    func testAFilterShowsAWindowByItsFirstValue() throws {
         WindowAttributes.current = WindowAttributes(windows: [10: ["project": ["A", "B"]], 11: ["project": ["B"]], 12: ["machine": ["box"]]])
-        defer { WindowAttributes.current = WindowAttributes(); WindowGroups.showAll() }
-        XCTAssertTrue(WindowGroups.admits(12))
-        WindowGroups.toggle("project", "B")
-        XCTAssertEqual(WindowGroups.narrowed(to: "project"), "B")
-        XCTAssertEqual([10, 11, 12].map { WindowGroups.admits($0) }, [false, true, false], "10 is colored by its first project")
-        WindowGroups.toggle("project", "A")
-        XCTAssertEqual([10, 11, 12].map { WindowGroups.admits($0) }, [true, false, false])
-        XCTAssertFalse(WindowGroups.admits(nil))
-        WindowGroups.toggle("project", "A")
-        XCTAssertNil(WindowGroups.narrowed(to: "project"))
-        XCTAssertTrue(WindowGroups.admits(12) && WindowGroups.admits(nil))
+        defer { WindowAttributes.current = WindowAttributes(); WindowGroups.keep(nil); WindowGroups.set(nil) }
+        func admitted() -> [CGWindowID] { [10, 11, 12].filter { WindowGroups.admits($0) } }
+        XCTAssertEqual(admitted(), [10, 11, 12])
+        XCTAssertFalse(WindowGroups.showsEverySpace)
+        WindowGroups.set(filter(["B"]))
+        XCTAssertEqual(admitted(), [11], "10 is colored by its first project")
+        XCTAssertTrue(WindowGroups.showsEverySpace)
+        WindowGroups.set(filter(["B"], inverted: true))
+        XCTAssertEqual(admitted(), [10, 12])
+        XCTAssertFalse(WindowGroups.showsEverySpace, "leaving some out brings in no other Space")
+        WindowGroups.set(filter([WindowFilter.other]))
+        XCTAssertEqual(admitted(), [12])
+        XCTAssertTrue(WindowGroups.admits(nil))
+    }
+
+    func testAKeptFilterFollowsTheKeyUntilEverythingIsOn() throws {
+        defer { WindowGroups.keep(nil); WindowGroups.set(nil) }
+        WindowGroups.set(filter(["A"]))
+        XCTAssertFalse(WindowGroups.isKept)
+        WindowGroups.set(filter(["B"]))
+        XCTAssertNil(WindowGroups.kept)
+        WindowGroups.keep(WindowGroups.filter)
+        XCTAssertTrue(WindowGroups.isKept)
+        WindowGroups.set(filter(["A", "B"]))
+        XCTAssertEqual(WindowGroups.kept, filter(["A", "B"]))
+        WindowGroups.set(nil)
+        XCTAssertNil(WindowGroups.kept)
+    }
+
+    func testValuesAreCountedInTheOrderTheyWereUsed() throws {
+        let other = WindowFilter.other
+        let counted = Layout.counted(["B", other, "A", "B", "B", other], last: other)
+        XCTAssertEqual(counted.map(\.value), ["B", "A", other])
+        XCTAssertEqual(counted.map(\.count), [3, 1, 2])
+        XCTAssertEqual(Layout.counted([], last: other).count, 0)
     }
 
     func testRgb() throws {

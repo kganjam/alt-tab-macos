@@ -45,6 +45,9 @@ class CliServer {
     }
 
     private static func executeCommandAndSendReponse_(_ rawValue: String) -> Codable {
+        if rawValue.hasPrefix("{") {
+            return api(rawValue)
+        }
         if rawValue == "--list" {
             return JsonWindowList(windows: Windows.list
                 .filter { !$0.isWindowlessApp }
@@ -91,12 +94,7 @@ class CliServer {
         }
         if rawValue.hasPrefix("--focus="),
            let id = CGWindowID(rawValue.dropFirst("--focus=".count)) {
-            Diagnostics.startSwitchTiming("cli-focus")
-            App.hideUi(true)
-            // Focuses immediately if known; otherwise discovers the window
-            // on-demand (no wait for the throttled windowCreated scan), so a
-            // just-created window passed straight from CGWindowList focuses fast.
-            Windows.focusWindowByIdOnDemand(id)
+            focusWindow(id, "cli-focus")
             return noOutput
         }
         if rawValue.hasPrefix("--newest-wid=") {
@@ -150,6 +148,10 @@ class CliServer {
            let index = Int(rawValue.dropFirst("--side-pane-press=".count)) {
             return App.appIsBeingUsed && TilesView.sidePane.press(index) ? noOutput : error
         }
+        if rawValue.hasPrefix("--side-pane-rest="),
+           let index = Int(rawValue.dropFirst("--side-pane-rest=".count)) {
+            return App.appIsBeingUsed && TilesView.sidePane.rest(on: index < 0 ? nil : index) ? noOutput : error
+        }
         if let output = runWindowCommand(rawValue) {
             return output
         }
@@ -159,6 +161,68 @@ class CliServer {
             return noOutput
         }
         return error
+    }
+
+    // MARK: - the API, docs/api.md
+
+    private struct ApiReply: Codable {
+        var ok = true
+        var code: ApiRequest.Failure.Code?
+        var error: String?
+        var api: Int?
+        var ops: [String]?
+        var build: String?
+        var windows: [JsonWindowFull]?
+        /// The filter that lasts; left out when there is none.
+        var filter: ApiFilter?
+    }
+
+    private static func api(_ json: String) -> ApiReply {
+        do {
+            return try api(ApiRequest.parse(json))
+        } catch {
+            let failure = error as? ApiRequest.Failure
+            return ApiReply(ok: false, code: failure?.code ?? .badRequest, error: failure?.message ?? "\(error)")
+        }
+    }
+
+    private static func api(_ request: ApiRequest) throws -> ApiReply {
+        switch request {
+        case .hello:
+            return ApiReply(api: ApiRequest.version, ops: ApiRequest.ops, build: App.version)
+        case .windows:
+            return ApiReply(windows: Windows.list.filter { !$0.isWindowlessApp }.map { jsonWindowFull($0) }, filter: WindowGroups.kept.map(ApiFilter.init))
+        case .focus(let id):
+            focusWindow(id, "api-focus")
+        case .close(let id): try run("--close=", id)
+        case .minimize(let id): try run("--minimize=", id)
+        case .deminimize(let id): try run("--deminimize=", id)
+        case .filter(let filter):
+            // never hide windows where nothing on screen says so
+            guard filter == nil || TilesView.showsFilter() else {
+                throw ApiRequest.Failure(code: .refused, message: "a filter needs showTitlesPane and windowColorAttribute, and the Thumbnails style")
+            }
+            App.keepFilter(filter)
+            return ApiReply(filter: WindowGroups.kept.map(ApiFilter.init))
+        }
+        return ApiReply()
+    }
+
+    private static func run(_ command: String, _ id: CGWindowID) throws {
+        let output = runWindowCommand("\(command)\(id)") as? String
+        guard output == noOutput else {
+            let isKnown = Windows.list.contains { $0.cgWindowId == id }
+            throw ApiRequest.Failure(code: isKnown ? .refused : .unknownWindow, message: isKnown ? "window \(id) cannot do that" : "no window \(id)")
+        }
+    }
+
+    private static func focusWindow(_ id: CGWindowID, _ source: String) {
+        Diagnostics.startSwitchTiming(source)
+        App.hideUi(true)
+        // Focuses immediately if known; otherwise discovers the window
+        // on-demand (no wait for the throttled windowCreated scan), so a
+        // just-created window passed straight from CGWindowList focuses fast.
+        Windows.focusWindowByIdOnDemand(id)
     }
 
     /// `--close=<wid>`, `--minimize=<wid>`, `--deminimize=<wid>`: act on one window by id, like
@@ -304,7 +368,7 @@ class CliServer {
 class CliClient {
     // An argument missing from these lists launches a second AltTab instead of reaching the server
     private static let exactCommands: Set<String> = ["--list", "--detailed-list", "--selection-state", "--hide", "--focus-target", "--side-pane"]
-    private static let prefixCommands = ["--select=", "--select-index=", "--select-and-focus=", "--focus=", "--focus-newest=", "--newest-wid=", "--focusUsingLastFocusOrder=", "--show=", "--dump-thumbnails=", "--side-pane-press="] + CliServer.windowCommands.map { $0.prefix }
+    private static let prefixCommands = ["--select=", "--select-index=", "--select-and-focus=", "--focus=", "--focus-newest=", "--newest-wid=", "--focusUsingLastFocusOrder=", "--show=", "--dump-thumbnails=", "--side-pane-press=", "--side-pane-rest="] + CliServer.windowCommands.map { $0.prefix }
 
     static func detectCommand() -> String? {
         let args = CommandLine.arguments

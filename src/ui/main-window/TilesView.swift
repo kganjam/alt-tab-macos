@@ -21,6 +21,8 @@ class TilesView {
     private(set) static var sidePane: SidePane!
     /// The grid's size before the side pane narrowed the tiles. The panel keeps it, so that the key stays under the mouse.
     private static var gridBeforeNarrowing = CGSize.zero
+    /// The grid's size while another group is previewed: the name under the pointer must stay under it.
+    private static var heldGrid: CGSize?
     /// Hovering a tile scrolls the titles to its title, and the reverse: which sides moved that way.
     private static var hoverScrolledTiles = false
     private static var hoverScrolledTitles = false
@@ -58,6 +60,15 @@ class TilesView {
     static var isSearchModeOn: Bool { searchMode != .off }
     static var isSearchEditing: Bool { searchMode == .editing }
     static var isSearchLocked: Bool { searchMode == .locked }
+
+    static func forgetGridBeforeNarrowing() {
+        gridBeforeNarrowing = .zero
+        heldGrid = nil
+    }
+
+    static func holdGrid(_ hold: Bool) {
+        heldGrid = hold ? heldGrid ?? CGSize(width: thumbnailsWidth, height: thumbnailsHeight) : nil
+    }
 
     static func startSearchSession(_ startInSearchMode: Bool) {
         searchField.stringValue = ""
@@ -405,7 +416,13 @@ class TilesView {
     /// The titles pane's width comes out of the grid, not out of the tiles: they keep their size, with fewer per row.
     private static func gridWidthMax() -> CGFloat {
         let panelWidthMax = NSScreen.preferred.frame.width * 0.97 - Appearance.windowPadding * 2
-        return TileLayoutTestable.gridWidth(TilesPanel.maxThumbnailsWidth().rounded(), panelWidthMax: panelWidthMax, sideWidth: titlesPaneReservedWidth())
+        let widthMax = TileLayoutTestable.gridWidth(TilesPanel.maxThumbnailsWidth().rounded(), panelWidthMax: panelWidthMax, sideWidth: titlesPaneReservedWidth())
+        return heldGrid.map { min($0.width, widthMax) } ?? widthMax
+    }
+
+    /// Whether a filter is said on screen: without the pane, one would hide windows and not say so.
+    static func showsFilter() -> Bool {
+        showsTitlesPane() && !RuntimeFlags.windowColorAttribute.isEmpty
     }
 
     private static func showsTitlesPane() -> Bool {
@@ -559,7 +576,10 @@ class TilesView {
         let minWidth = min(widthMax, 320)
         TilesView.thumbnailsWidth = max(min(maxX, widthMax), min(selectedTitleMinWidth() - titlesPaneReservedWidth(), widthMax), searchMode == .off ? (maxX == 0 ? minWidth : 0) : minWidth)
         TilesView.thumbnailsHeight = min(maxY, heightMax)
-        if WindowGroups.filter == nil || !showsTitlesPane() {
+        if let heldGrid {
+            TilesView.thumbnailsWidth = min(heldGrid.width, widthMax)
+            TilesView.thumbnailsHeight = min(heldGrid.height, heightMax)
+        } else if WindowGroups.filter == nil || !showsTitlesPane() {
             gridBeforeNarrowing = CGSize(width: TilesView.thumbnailsWidth, height: TilesView.thumbnailsHeight)
         } else {
             TilesView.thumbnailsWidth = max(TilesView.thumbnailsWidth, min(gridBeforeNarrowing.width, widthMax))

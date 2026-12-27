@@ -75,12 +75,13 @@ defaults write com.lwouis.alt-tab-macos appsToShow3 -string 1   # Active app
 Thumbnails style only; all apply at the next show.
 
 * `showTitlesPane` (bool): the windows' full titles on the right of the thumbnails, `titlesPaneWidth` wide (520).
-* `windowColorAttribute` (string): outlines each thumbnail, and marks its title, in the color of its value of this attribute, e.g. `project`. Above the titles is the key: each value with its color and number of windows. Click one to see only its windows; click it again, or the Desktop's name, to see all of them. Releasing the hold key then switches to the window selected among them. A window with several values has the color of the first. The colors come from the files of `windowAttributesFiles`, as `"#rrggbb"`:
-  ```json
-  {"colors": {"project": {"A": "#ff9f0a"}}, "spaces": {"4": {"number": 2, "name": "A", "color": "#ff9f0a"}}}
-  ```
-  `spaces` is optional: the macOS Desktops' names by space id, with a number that stays with the Desktop when macOS rearranges them. The number on the tiles is then that one too.
-* `titlesPaneOtherSpaces` (bool): below the titles, the most recently used windows on the Desktops not shown, up to 8 for each. Click a window to switch to it, or a Desktop's name to go there as you left it. While only one color is shown, the other windows of this Desktop are listed first. Searching searches them too.
+* `windowColorAttribute` (string): outlines each thumbnail, and marks its title, in the color of its value of this attribute, e.g. `project`. Above the titles is the key: each value with its color and number of windows, the most recently used first; "Other" is the windows without one.
+  * Rest the pointer on a **name** to see only its windows, from every Desktop, for as long as it is there. Click it to keep seeing only them; click it again for everything. Releasing the hold key goes to the window selected among them.
+  * The **box** turns one value on or off. Turning some off stays on the Desktops the shortcut shows; what you turn on after turning **All** off comes from every Desktop.
+  * **Keep** makes this last the next times too, until everything is on again.
+* `titlesPaneOtherSpaces` (bool): on top, the Desktops; click one to go there as you left it. Below the titles, the most recently used windows on the Desktops not shown, up to 8 for each. Click one to switch to it. While only some values are on, the other windows of this Desktop are listed first. Searching searches them too.
+
+The colors, the Desktops' names and what a window's values are come from the files of `windowAttributesFiles`: [the API](api.md).
 
 ```bash
 defaults write com.lwouis.alt-tab-macos showTitlesPane -bool true

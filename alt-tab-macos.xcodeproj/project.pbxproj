@@ -333,6 +333,9 @@
 		CC0000000000000000000C05 /* SidePaneLayoutTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000C03 /* SidePaneLayoutTestable.swift */; };
 		CC0000000000000000000C07 /* WindowTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000C06 /* WindowTokens.swift */; };
 		CC0000000000000000000C09 /* SidePaneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000C08 /* SidePaneTests.swift */; };
+		CC0000000000000000000C0B /* ApiTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000C0A /* ApiTestable.swift */; };
+		CC0000000000000000000C0C /* ApiTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000C0A /* ApiTestable.swift */; };
+		CC0000000000000000000C0E /* ApiTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000C0D /* ApiTests.swift */; };
 		D04BAFF30A98CF287F85DA1E /* ExceptionsTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04BA27695D9A5824720BD7B /* ExceptionsTab.swift */; };
 		D04BB101A1B2C3D4E5F60011 /* InputSourceEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04BB102A1B2C3D4E5F60011 /* InputSourceEvents.swift */; };
 		C1C1E0000000000000001001 /* HoldToCycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C1E0000000000000000001 /* HoldToCycle.swift */; };
@@ -813,6 +816,8 @@
 		CC0000000000000000000C03 /* SidePaneLayoutTestable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SidePaneLayoutTestable.swift; sourceTree = "<group>"; };
 		CC0000000000000000000C06 /* WindowTokens.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WindowTokens.swift; sourceTree = "<group>"; };
 		CC0000000000000000000C08 /* SidePaneTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SidePaneTests.swift; sourceTree = "<group>"; };
+		CC0000000000000000000C0A /* ApiTestable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ApiTestable.swift; sourceTree = "<group>"; };
+		CC0000000000000000000C0D /* ApiTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ApiTests.swift; sourceTree = "<group>"; };
 		D04BAFDA9E2623E21CBD6CEF /* zh-TW */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.strings; name = "zh-TW"; path = InfoPlist.strings; sourceTree = "<group>"; };
 		D04BB102A1B2C3D4E5F60011 /* InputSourceEvents.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InputSourceEvents.swift; sourceTree = "<group>"; };
 		E20104DD2C3DE10E7CCC5B5A /* Pods-unit-tests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-unit-tests.release.xcconfig"; path = "Target Support Files/Pods-unit-tests/Pods-unit-tests.release.xcconfig"; sourceTree = "<group>"; };
@@ -1237,6 +1242,7 @@
 				BF0C89231FD53C4D55E3CF9A /* Helpers.swift */,
 				FBBE04962C343C68498C2DC6 /* WindowGroupsTests.swift */,
 				CC0000000000000000000C08 /* SidePaneTests.swift */,
+				CC0000000000000000000C0D /* ApiTests.swift */,
 				5D1E0A7B3C2F4E6A9B8D1C03 /* ForeignCaptureDetectorTests.swift */,
 			);
 			path = "unit-tests";
@@ -2119,6 +2125,7 @@
 				BF0C8B5D1A9658E64F8ECB56 /* SystemScrollerStyleEvents.swift */,
 				BF0C8643F524515224BF1618 /* KeyboardEventsTestable.swift */,
 				BF0C8C69316EAAF6DC9AE391 /* CliEvents.swift */,
+				CC0000000000000000000C0A /* ApiTestable.swift */,
 				BF0C8FAF34022E23582797F3 /* ScrollwheelEvents.swift */,
 				BF0C81DD40D5AAD9B7C09028 /* CursorEvents.swift */,
 				BF0C8F8E1B7A3C4D5E6F7081 /* ContextMenuEvents.swift */,
@@ -2645,6 +2652,8 @@
 				68844F30786B3EFF40C44F61 /* WindowGroupsTests.swift in Sources */,
 				CC0000000000000000000C05 /* SidePaneLayoutTestable.swift in Sources */,
 				CC0000000000000000000C09 /* SidePaneTests.swift in Sources */,
+				CC0000000000000000000C0C /* ApiTestable.swift in Sources */,
+				CC0000000000000000000C0E /* ApiTests.swift in Sources */,
 				5D1E0A7B3C2F4E6A9B8D1C13 /* ForeignCaptureDetector.swift in Sources */,
 				5D1E0A7B3C2F4E6A9B8D1C14 /* ForeignCaptureDetectorTests.swift in Sources */,
 			);
@@ -2709,6 +2718,7 @@
 				CC0000000000000000000C02 /* SidePane.swift in Sources */,
 				CC0000000000000000000C04 /* SidePaneLayoutTestable.swift in Sources */,
 				CC0000000000000000000C07 /* WindowTokens.swift in Sources */,
+				CC0000000000000000000C0B /* ApiTestable.swift in Sources */,
 				5F21C9E42C6E94700091F72F /* CustomizeStyleSheet.swift in Sources */,
 				D04BA1621718FF26F8D5E75D /* CustomRecorderControl.swift in Sources */,
 				D04BA1637E125D38546C26E2 /* StackView.swift in Sources */,
