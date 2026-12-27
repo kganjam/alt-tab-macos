@@ -616,7 +616,7 @@ class TilesView {
     }
 
     static func updateSelectedTitle() {
-        let title = sidePane.hoveredHelp ?? (Windows.hoveredWindow() ?? Windows.selectedWindow()).map { TileView.title($0) } ?? ""
+        let title = sidePane?.hoveredHelp ?? (Windows.hoveredWindow() ?? Windows.selectedWindow()).map { TileView.title($0) } ?? ""
         guard selectedTitle.stringValue != title else { return }
         selectedTitle.stringValue = title
     }

@@ -144,7 +144,7 @@ class CliServer {
             return dumpThumbnails(to: String(rawValue.dropFirst("--dump-thumbnails=".count)))
         }
         if rawValue == "--side-pane" {
-            return TilesView.sidePane.parts()
+            return TilesView.sidePane?.parts() ?? []
         }
         if rawValue.hasPrefix("--side-pane-press="),
            let index = Int(rawValue.dropFirst("--side-pane-press=".count)) {
