@@ -1547,6 +1547,8 @@ class Winside {
     private static var vmName: String { UserDefaults.standard.string(forKey: "winsideVmName") ?? "Windows 11" }
     private static let prlctlPath = "/usr/local/bin/prlctl"
     private static let launchLogPath = "/tmp/alttab-winside-launch.log"
+    /// Longer than a startup attempt (60s), so a launch that is only slow can still land.
+    private static let prlctlExecLimitSec = 90
     /// Serial queue so concurrent commands don't trample each other's
     /// stdin/stdout (we use one-shot Process invocations).
     private static let queue = DispatchQueue(label: "alttab.winside", qos: .utility)
@@ -1861,11 +1863,21 @@ class Winside {
         Diagnostics.log("WINSIDE", "auto-repair: done; next winside connect will confirm host reachability")
     }
 
+    /// Shell text that runs `prlctl exec` with `arguments` for at most `prlctlExecLimitSec`.
+    /// While Parallels has the VM frozen (e.g. its low-disk prompt), `prlctl exec` never returns, and
+    /// ending the `sh` around it or quitting AltTab leaves it running: a 10h freeze on 2026-12-26
+    /// left 121 processes holding 2 GB, one more per startup retry. The alarm survives `exec`, so the
+    /// limit holds without AltTab. A helper that did start is not affected: the launchers create it
+    /// detached in the guest.
+    private static func limitedPrlctlExec(_ arguments: String) -> String {
+        return "/usr/bin/perl -e 'alarm shift; exec @ARGV' \(prlctlExecLimitSec) \(prlctlPath) exec '\(vmName)' --current-user \(arguments)"
+    }
+
     private static func helperLaunchCommand() -> String {
         let useNativeLauncher = UserDefaults.standard.bool(forKey: useNativeLauncherKey)
             && FileManager.default.fileExists(atPath: helperLauncherExeHostPath)
         let prefix = useNativeLauncher ? "'\(helperLauncherExeGuestPath)'" : "wscript.exe '\(helperLauncherGuestPath)'"
-        return "nohup \(prlctlPath) exec '\(vmName)' --current-user \(prefix) '\(helperScriptGuestPath)' >\(launchLogPath) 2>&1 &"
+        return "nohup \(limitedPrlctlExec("\(prefix) '\(helperScriptGuestPath)'")) >\(launchLogPath) 2>&1 &"
     }
 
     /// The health check: the helper is working iff it answers PING within
@@ -2370,7 +2382,7 @@ class Winside {
             : "wscript.exe '\(helperLauncherGuestPath)'"
         task.arguments = [
             "-c",
-            "\(prlctlPath) exec '\(vmName)' --current-user \(prefix) '\(helperKillerGuestPath)' wait 2>/tmp/alttab-winside-kill.log",
+            "\(limitedPrlctlExec("\(prefix) '\(helperKillerGuestPath)' wait")) 2>/tmp/alttab-winside-kill.log",
         ]
         task.launch()
         let deadline = Date().addingTimeInterval(timeoutSeconds)
