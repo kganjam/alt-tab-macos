@@ -189,7 +189,10 @@ class Appearance {
         } else {
             font = NSFont.systemFont(ofSize: fontHeight)
         }
-        selectedTitleFont = NSFont.systemFont(ofSize: fontHeight + 2, weight: .semibold)
+        // With the titles pane, one size whatever the tiles' size: another height of this line would move the pane, and
+        // with it what the pointer rests on, each time a preview has fewer or more windows.
+        let titleHeight = currentStyle == .thumbnails && RuntimeFlags.showTitlesPane ? 16 : fontHeight
+        selectedTitleFont = NSFont.systemFont(ofSize: titleHeight + 2, weight: .semibold)
     }
 
     private static func lightTheme() {

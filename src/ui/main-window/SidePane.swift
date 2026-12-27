@@ -39,6 +39,9 @@ class SidePane: FlippedView {
     private var hoveredSince = CFAbsoluteTime(0)
     /// Where a click was, until the pointer has left that part: what the click did must stay to be seen.
     private var pressed: (target: Target, point: NSPoint)?
+    /// Where the pointer was when the preview last changed. A preview lays the panel out again: whatever that brings
+    /// under a resting pointer, only a pointer that moves asks for another.
+    private var previewedAt: NSPoint?
     private var beforePreview: (selected: CGWindowID?, scrollOrigin: CGPoint)?
     /// The pointer passes over names on its way: only one it rests on is previewed.
     private static let previewDelay = CFAbsoluteTime(0.15)
@@ -263,7 +266,7 @@ class SidePane: FlippedView {
             TilesView.updateSelectedTitle()
         }
         if let pressed, index.map({ items[$0].target }) != pressed.target, hypot(windowPoint.x - pressed.point.x, windowPoint.y - pressed.point.y) > 6 { self.pressed = nil }
-        if pressed == nil && CFAbsoluteTimeGetCurrent() - hoveredSince > Self.previewDelay { preview(index) }
+        if pressed == nil && CFAbsoluteTimeGetCurrent() - hoveredSince > Self.previewDelay && NSEvent.mouseLocation != previewedAt { preview(index) }
         return contains(windowPoint)
     }
 
@@ -274,6 +277,7 @@ class SidePane: FlippedView {
         guard wanted != WindowGroups.preview, !isHidden else { return }
         if WindowGroups.preview == nil { beforePreview = (Windows.selectedWindow()?.cgWindowId, TilesView.currentScrollOrigin()) }
         WindowGroups.preview = wanted
+        previewedAt = NSEvent.mouseLocation
         Diagnostics.log("SIDEPANE", "preview \(wanted.map { _ in index.map { items[$0].text } ?? "" } ?? "ends")")
         if wanted != nil {
             App.showOtherGroup()

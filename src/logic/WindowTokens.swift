@@ -65,7 +65,8 @@ enum UnlistedWindows {
             let known = Set(Windows.list.compactMap(\.cgWindowId))
             let all = Spaces.idsAndIndexes.map { $0.0 }, visible = Spaces.visibleSpaces
             queue.async {
-                let here = Set(Spaces.windowsInSpaces(visible)), unlisted = Spaces.windowsInSpaces(all).filter { !known.contains($0) }
+                // open ones: an app may keep a window it closed, and has none open then
+                let here = Set(Spaces.windowsInSpaces(visible, false)), unlisted = Spaces.windowsInSpaces(all, false).filter { !known.contains($0) }
                 let owners = owners(unlisted)
                 DispatchQueue.main.async {
                     // One here that AltTab still leaves out after asking is no window you use.
@@ -80,7 +81,8 @@ enum UnlistedWindows {
 
     /// The app of each that could be a window you use: a normal level, not see-through, not tiny.
     private static func owners(_ ids: [CGWindowID]) -> [CGWindowID: pid_t] {
-        guard !ids.isEmpty, let array = CFArrayCreate(nil, UnsafeMutablePointer(mutating: ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }), ids.count, nil),
+        var values = ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }
+        guard !ids.isEmpty, let array = values.withUnsafeMutableBufferPointer({ CFArrayCreate(nil, $0.baseAddress, ids.count, nil) }),
               let windows = CGWindowListCreateDescriptionFromArray(array) as? [[CFString: Any]] else { return [:] }
         return windows.reduce(into: [:]) { owners, window in
             guard window[kCGWindowLayer] as? Int == 0, window[kCGWindowAlpha] as? Double ?? 1 > 0,
