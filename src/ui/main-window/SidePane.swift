@@ -23,6 +23,8 @@ class SidePane: FlippedView {
         let text: String
         let help: String
         let frame: CGRect
+        /// What resting on it shows as tiles.
+        var preview: WindowGroups.Preview?
     }
 
     private static let rowHeight = CGFloat(24)
@@ -76,25 +78,24 @@ class SidePane: FlippedView {
 
     // MARK: - layout
 
-    /// The Desktops, the one shown marked; a click goes to one as it was left.
+    /// The Desktops, the one shown marked; resting on one shows its windows, a click goes there as it was left.
     private func layoutSpaces() -> CGFloat {
         let known = WindowAttributes.current.spaces
         let spaces = Spaces.idsAndIndexes.map { $0.0 }.filter { known.isEmpty || known[$0] != nil }.sorted { Self.name($0).number < Self.name($1).number }
         guard RuntimeFlags.titlesPaneOtherSpaces, spaces.count > 1 else { return 0 }
-        let label = NSLocalizedString("Desktops", comment: "")
+        add(CGRect(x: 0, y: 0, width: frame.width, height: Self.rowHeight), nil, help: "", text: NSLocalizedString("Desktops", comment: ""), color: nil, style: .heading)
         let names = spaces.map(Self.name)
-        let widths = [SidePaneCell.headingWidth(label)] + names.map { SidePaneCell.buttonWidth($0.short, hasDot: $0.color != nil) }
+        let widths = names.map { SidePaneCell.buttonWidth($0.short, hasDot: $0.color != nil) }
         let places = SidePaneLayoutTestable.flow(widths, width: frame.width, gap: 6)
         for (i, place) in places.enumerated() {
-            let placeFrame = CGRect(x: place.x, y: CGFloat(place.line) * (Self.rowHeight + 4), width: min(widths[i], frame.width), height: Self.rowHeight)
-            guard i > 0 else {
-                add(placeFrame, nil, help: "", text: label, color: nil, style: .heading)
-                continue
-            }
-            let isShown = Spaces.visibleSpaces.contains(spaces[i - 1])
-            add(placeFrame, isShown ? nil : .space(spaces[i - 1]), help: Self.goTo(names[i - 1].text), text: names[i - 1].short, color: names[i - 1].color, style: .button(isShown))
+            let placeFrame = CGRect(x: place.x, y: Self.rowHeight + 2 + CGFloat(place.line) * (Self.rowHeight + 4), width: min(widths[i], frame.width), height: Self.rowHeight)
+            let isShown = Spaces.visibleSpaces.contains(spaces[i])
+            // the one you are on: with a filter, its windows are what a click brings back
+            add(placeFrame, isShown ? WindowGroups.filter.map { _ in .showAll } : .space(spaces[i]),
+                help: isShown ? NSLocalizedString("Show every window on this Desktop again", comment: "") : Self.goTo(names[i].text),
+                text: names[i].short, color: names[i].color, style: .button(isShown), preview: .space(spaces[i]))
         }
-        return CGFloat((places.last?.line ?? 0) + 1) * (Self.rowHeight + 4) + Self.gap
+        return Self.rowHeight + 2 + CGFloat((places.last?.line ?? 0) + 1) * (Self.rowHeight + 4) + Self.gap
     }
 
     /// From `y` down; returns where it ends.
@@ -134,14 +135,15 @@ class SidePane: FlippedView {
             let isOn = shown?.shows(value) ?? true, isOnly = onlyValue == value && WindowGroups.preview == nil
             let name = Self.name(value)
             let only = isOnly ? everything : String(format: NSLocalizedString("Click to keep showing only %@, from every Desktop", comment: ""), name)
+            let preview = WindowGroups.Preview.values(WindowFilter(attribute: attribute, values: [value], isInverted: false))
             // the icons come first: a point on them is on the row as well
-            func addIcon(_ target: Target, _ text: String, _ help: String, _ x: CGFloat) {
-                items.append(Item(target: target, text: text, help: help, frame: CGRect(x: x, y: rowFrame.minY, width: SidePaneCell.iconZoneWidth, height: rowFrame.height)))
+            func addIcon(_ target: Target, _ text: String, _ help: String, _ x: CGFloat, _ preview: WindowGroups.Preview?) {
+                items.append(Item(target: target, text: text, help: help, frame: CGRect(x: x, y: rowFrame.minY, width: SidePaneCell.iconZoneWidth, height: rowFrame.height), preview: preview))
             }
             addIcon(.toggle(value), (isOn ? "[hide] " : "[show] ") + row.text,
-                String(format: isOn ? NSLocalizedString("Hide %@", comment: "") : NSLocalizedString("Show %@ too", comment: ""), name), rowFrame.minX)
-            addIcon(.only(value), (isOnly ? "[everything] " : "[only] ") + row.text, only, rowFrame.maxX - SidePaneCell.iconZoneWidth)
-            add(rowFrame, .only(value), help: only, text: row.text, color: row.color, style: .value(isOn: isOn, isOnly: isOnly, digit: numbers[value]))
+                String(format: isOn ? NSLocalizedString("Hide %@", comment: "") : NSLocalizedString("Show %@ too", comment: ""), name), rowFrame.minX, nil)
+            addIcon(.only(value), (isOnly ? "[everything] " : "[only] ") + row.text, only, rowFrame.maxX - SidePaneCell.iconZoneWidth, preview)
+            add(rowFrame, .only(value), help: only, text: row.text, color: row.color, style: .value(isOn: isOn, isOnly: isOnly, digit: numbers[value]), preview: preview)
         }
         return y + Self.rowHeight + 2 + CGFloat(lines) * (Self.rowHeight + 2) + Self.gap
     }
@@ -205,7 +207,7 @@ class SidePane: FlippedView {
         return total
     }
 
-    private func add(_ frame: CGRect, _ target: Target?, help: String, text: String, color: NSColor?, icon: CGImage? = nil, style: SidePaneCell.Style) {
+    private func add(_ frame: CGRect, _ target: Target?, help: String, text: String, color: NSColor?, icon: CGImage? = nil, style: SidePaneCell.Style, preview: WindowGroups.Preview? = nil) {
         if cells.count == usedCells {
             let cell = SidePaneCell()
             cells.append(cell)
@@ -215,7 +217,7 @@ class SidePane: FlippedView {
         usedCells += 1
         cell.update(frame, text, color, icon, style)
         assignIfDifferent(&cell.isHidden, false)
-        items.append(Item(target: target, text: text, help: help, frame: frame))
+        items.append(Item(target: target, text: text, help: help, frame: frame, preview: preview))
     }
 
     private static func space(_ window: Window) -> CGSSpaceID? {
@@ -265,21 +267,18 @@ class SidePane: FlippedView {
         return contains(windowPoint)
     }
 
-    /// Shows what a click on the name of part `index` would, until it is another part's turn or none's.
+    /// Shows what a click on part `index` would, until it is another part's turn or none's.
     private func preview(_ index: Int?) {
-        var filter: WindowFilter?
-        if let index, case .only(let value) = items[index].target { filter = WindowFilter(attribute: RuntimeFlags.windowColorAttribute, values: [value], isInverted: false) }
-        if filter == WindowGroups.filter { filter = nil }
-        guard filter != WindowGroups.preview, !isHidden else { return }
+        var wanted = index.flatMap { items[$0].preview }
+        if case .values(let filter) = wanted, filter == WindowGroups.filter { wanted = nil }
+        guard wanted != WindowGroups.preview, !isHidden else { return }
         if WindowGroups.preview == nil { beforePreview = (Windows.selectedWindow()?.cgWindowId, TilesView.currentScrollOrigin()) }
-        WindowGroups.preview = filter
-        Diagnostics.log("SIDEPANE", "preview \(filter?.values.first ?? "ends")")
-        TilesView.holdGrid(true)
-        if filter != nil {
+        WindowGroups.preview = wanted
+        Diagnostics.log("SIDEPANE", "preview \(wanted.map { _ in index.map { items[$0].text } ?? "" } ?? "ends")")
+        if wanted != nil {
             App.showOtherGroup()
         } else {
             App.showGroupAgain(beforePreview?.selected, beforePreview?.scrollOrigin ?? .zero)
-            TilesView.holdGrid(false)
         }
     }
 
@@ -339,7 +338,6 @@ class SidePane: FlippedView {
         Diagnostics.log("SIDEPANE", "\(target)")
         pressed = (target, TilesPanel.shared.mouseLocationOutsideOfEventStream)
         WindowGroups.preview = nil
-        TilesView.holdGrid(false)
         switch target {
         case .toggle(let value): filter { WindowFilter.toggling(value, $0, $1, all: values) }
         case .only(let value): filter { WindowFilter.only(value, $0, $1) }
@@ -420,10 +418,6 @@ private class SidePaneCell: FlippedView {
 
     static func buttonWidth(_ text: String, hasDot: Bool = false) -> CGFloat {
         ceil((text as NSString).size(withAttributes: [.font: chipFont]).width) + 4 + 16 + (hasDot ? dotSize + 5 : 0)
-    }
-
-    static func headingWidth(_ text: String) -> CGFloat {
-        ceil((text as NSString).size(withAttributes: [.font: headingFont]).width) + 16
     }
 
     func update(_ newFrame: CGRect, _ text: String, _ color: NSColor?, _ image: CGImage?, _ style: Style) {

@@ -67,6 +67,25 @@ final class SidePaneTests: XCTestCase {
         XCTAssertTrue(WindowGroups.admits(nil))
     }
 
+    /// Resting on a name shows that value, resting on a Desktop everything there; leaving, the filter again.
+    func testAPreviewStandsInForTheFilter() throws {
+        WindowAttributes.current = WindowAttributes(windows: [10: ["project": ["A"]], 11: ["project": ["B"]]])
+        defer { WindowAttributes.current = WindowAttributes(); WindowGroups.set(nil) }
+        func admitted() -> [CGWindowID] { [10, 11].filter { WindowGroups.admits($0) } }
+        WindowGroups.set(filter(["A"]))
+        WindowGroups.preview = .values(filter(["B"]))
+        XCTAssertEqual(admitted(), [11])
+        XCTAssertTrue(WindowGroups.showsEverySpace)
+        WindowGroups.preview = .space(4)
+        XCTAssertEqual(admitted(), [10, 11])
+        XCTAssertEqual(WindowGroups.previewedSpace, 4)
+        XCTAssertFalse(WindowGroups.showsEverySpace)
+        XCTAssertNil(WindowGroups.shown("project"), "every eye is open: nothing is left out there")
+        WindowGroups.preview = nil
+        XCTAssertEqual(admitted(), [10])
+        XCTAssertEqual(WindowGroups.shown("project"), filter(["A"]))
+    }
+
     func testAKeptFilterFollowsTheKeyUntilEverythingIsOn() throws {
         defer { WindowGroups.keep(nil); WindowGroups.set(nil) }
         WindowGroups.set(filter(["A"]))

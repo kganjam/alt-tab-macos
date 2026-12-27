@@ -2536,6 +2536,7 @@ class Windows {
         if App.appIsBeingUsed && !WindowGroups.admits(window.cgWindowId) { reasons.append("notInWindowGroup") }
         if Preferences.showHiddenWindows[App.shortcutIndex] == .hide && window.isHidden { reasons.append("hidden") }
         if window.isWindowlessApp {
+            if App.appIsBeingUsed && WindowGroups.previewedSpace != nil { reasons.append("notInVisibleSpace") }
             if Preferences.showWindowlessApps[App.shortcutIndex] == .hide { reasons.append("windowlessApp") }
             if UnlistedWindows.pids.contains(window.application.pid) { reasons.append("windowsOnAnotherSpace") }
         } else {
@@ -2543,8 +2544,12 @@ class Windows {
             if Preferences.showFullscreenWindows[App.shortcutIndex] == .hide && window.isFullscreen { reasons.append("fullscreen") }
             if Preferences.showMinimizedWindows[App.shortcutIndex] == .hide && window.isMinimized { reasons.append("minimized") }
             let isEverySpace = App.appIsBeingUsed && WindowGroups.showsEverySpace
-            if Preferences.spacesToShow[App.shortcutIndex] == .visible && !isInVisibleSpace && !isEverySpace { reasons.append("notInVisibleSpace") }
-            if Preferences.spacesToShow[App.shortcutIndex] == .nonVisible && isInVisibleSpace { reasons.append("inVisibleSpace") }
+            if App.appIsBeingUsed, let space = WindowGroups.previewedSpace {
+                if !window.spaceIds.contains(space) { reasons.append("notInVisibleSpace") }
+            } else {
+                if Preferences.spacesToShow[App.shortcutIndex] == .visible && !isInVisibleSpace && !isEverySpace { reasons.append("notInVisibleSpace") }
+                if Preferences.spacesToShow[App.shortcutIndex] == .nonVisible && isInVisibleSpace { reasons.append("inVisibleSpace") }
+            }
             if Preferences.screensToShow[App.shortcutIndex] == .showingAltTab && !window.isOnScreen(NSScreen.preferred) { reasons.append("notOnAltTabScreen") }
             if !Preferences.showTabsAsWindows && window.isTabbed { reasons.append("tabbed") }
             if ParallelsKeyRouting.shouldHideFromSwitcher(window) { reasons.append("parallelsHostPanel") }
@@ -2623,7 +2628,7 @@ class Windows {
            Preferences.windowOrder[App.shortcutIndex] != .recentlyFocused,
            let lastFocusedOrderWindowIndex = getLastFocusedOrderWindowIndex() {
             updateSelectedAndHoveredWindowIndex(lastFocusedOrderWindowIndex)
-        } else if WindowGroups.effective != nil, let first = visibleWindowIndexes().first, list[first].cgWindowId != App.sessionSourceWid {
+        } else if WindowGroups.effective != nil || WindowGroups.previewedSpace != nil, let first = visibleWindowIndexes().first, list[first].cgWindowId != App.sessionSourceWid {
             // the window in front is not among those shown: the most recent of them is the one to go to
             updateSelectedAndHoveredWindowIndex(first)
         } else {

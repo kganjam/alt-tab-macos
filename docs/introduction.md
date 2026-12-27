@@ -74,13 +74,13 @@ defaults write com.lwouis.alt-tab-macos appsToShow3 -string 1   # Active app
 
 Thumbnails style only; all apply at the next show.
 
-* `showTitlesPane` (bool): the windows' full titles on the right of the thumbnails, `titlesPaneWidth` wide (520).
+* `showTitlesPane` (bool): the windows' full titles on the right of the thumbnails, `titlesPaneWidth` wide (520). With it, the switcher always has its full size, whatever the number of windows.
 * `windowColorAttribute` (string): outlines each thumbnail, and marks its title, in the color of its value of this attribute, e.g. `project`. Above the titles is the key: each value with its color and number of windows, the most recently used first; "Other" is the windows without one.
   * Rest the pointer on a **name** to see only its windows, from every Desktop, for as long as it is there. Click it to keep seeing only them; click it again for everything. Releasing the hold key goes to the window selected among them.
   * The **eye** hides one value or shows it. With some hidden, the switcher stays on the Desktops the shortcut shows; what you show after hiding **All** comes from every Desktop. The **circle** on the right is the same as a click on the name.
   * A **digit** does what a click on the name with that number does; 0 shows everything. With ⌘` as the shortcut: hold ⌘, press `, then 2.
   * **Keep** makes this last the next times too, until everything is on again.
-* `titlesPaneOtherSpaces` (bool): on top, the Desktops; click one to go there as you left it. Below the titles, the most recently used windows on the Desktops not shown, up to 8 for each. Click one to switch to it. While only some values are on, the other windows of this Desktop are listed first. Searching searches them too.
+* `titlesPaneOtherSpaces` (bool): on top, the Desktops. Rest the pointer on one to see its windows, for as long as it is there; click it to go there as you left it. Below the titles, the most recently used windows on the Desktops not shown, up to 8 for each. Click one to switch to it. While only some values are on, the other windows of this Desktop are listed first. Searching searches them too.
 
 The colors, the Desktops' names and what a window's values are come from the files of `windowAttributesFiles`: [the API](api.md).
 

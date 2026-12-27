@@ -1396,7 +1396,6 @@ class App: AppCenterApplication {
             isFirstSummon = false
             App.shortcutIndex = shortcutIndex
             WindowGroups.begin(shortcutIndex, sessionSourceWid)
-            TilesView.forgetGridBeforeNarrowing()
             let shouldStartInSearchMode = Preferences.shortcutStyle == .searchOnRelease
             TilesView.startSearchSession(shouldStartInSearchMode)
             if shouldStartInSearchMode {

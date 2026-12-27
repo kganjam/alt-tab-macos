@@ -53,6 +53,13 @@ struct WindowFilter: Equatable {
 }
 
 enum WindowGroups {
+    /// What the pointer rests on in the side pane.
+    enum Preview: Equatable {
+        case values(WindowFilter)
+        /// A Desktop, by its space id: every window on it, whatever the filter.
+        case space(UInt64)
+    }
+
     /// Window id -> attribute -> values.
     typealias Table = [CGWindowID: [String: [String]]]
 
@@ -63,9 +70,19 @@ enum WindowGroups {
     private(set) static var filter: WindowFilter?
     /// The filter that sessions start with, until everything is on again; nil when a filter lasts for one session.
     private(set) static var kept: WindowFilter?
-    /// While the pointer rests on a name of the key: what a click there would show. Not a choice yet.
-    static var preview: WindowFilter?
-    static var effective: WindowFilter? { preview ?? filter }
+    /// While the pointer rests on a name of the key or on a Desktop: what a click there would show. Not a choice yet.
+    static var preview: Preview?
+    static var effective: WindowFilter? {
+        switch preview {
+        case .values(let previewed): return previewed
+        case .space: return nil
+        case nil: return filter
+        }
+    }
+    static var previewedSpace: UInt64? {
+        if case .space(let id) = preview { return id }
+        return nil
+    }
 
     /// Main thread, when a session starts: the group of `sourceWid` (the window in front) for the
     /// shortcut's attribute, if it has one.
@@ -87,6 +104,7 @@ enum WindowGroups {
 
     /// Whether `window` is shown by the session's group and filter (always, when it has neither).
     static func admits(_ wid: CGWindowID?) -> Bool {
+        if previewedSpace != nil { return true }
         if let current, !(wid.map(current.members.contains) ?? false) { return false }
         guard let filter = effective else { return true }
         return filter.shows(WindowAttributes.current.value(filter.attribute, wid) ?? WindowFilter.other)
@@ -100,7 +118,7 @@ enum WindowGroups {
 
     /// What the side pane's key shows of `attribute`: the filter, or the shortcut's group when it is by that attribute.
     static func shown(_ attribute: String) -> WindowFilter? {
-        if let effective { return effective }
+        if effective != nil || previewedSpace != nil { return effective }
         return current.flatMap { $0.attribute == attribute ? WindowFilter(attribute: attribute, values: [$0.value], isInverted: false) : nil }
     }
 
