@@ -46,15 +46,16 @@ class TitlesPane: ScrollView {
         underLayer.updateHighlight(focusedRect: rowFrame(focusedView), hoveredRect: rowFrame(hoveredView), cornerRadius: 6, borderWidth: 2)
     }
 
-    /// Scrolls to the tile's row, with a row of context above and below.
-    func reveal(_ tile: TileView) {
-        guard !isHidden, let frame = rowFrame(tile)?.insetBy(dx: 0, dy: -Self.rowHeight) else { return }
+    /// Scrolls to the tile's row, with a row of context above and below. Returns whether the titles moved.
+    @discardableResult func reveal(_ tile: TileView) -> Bool {
+        guard !isHidden, let frame = rowFrame(tile)?.insetBy(dx: 0, dy: -Self.rowHeight) else { return false }
         let visible = contentView.bounds
         if frame.minY < visible.minY {
             scroll(toY: frame.minY)
         } else if frame.maxY > visible.maxY {
             scroll(toY: frame.maxY - visible.height)
         }
+        return contentView.bounds.minY != visible.minY
     }
 
     func contains(_ windowPoint: NSPoint) -> Bool {

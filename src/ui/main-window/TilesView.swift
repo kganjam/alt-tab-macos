@@ -18,8 +18,9 @@ class TilesView {
     static var scrollView: ScrollView!
     static var contentView: EffectView!
     private(set) static var titlesPane: TitlesPane!
-    /// Hovering a tile scrolls the titles to its title, and the reverse: the side that followed the mouse.
-    private static weak var sideScrolledByHover: ScrollView?
+    /// Hovering a tile scrolls the titles to its title, and the reverse: which sides moved that way.
+    private static var hoverScrolledTiles = false
+    private static var hoverScrolledTitles = false
     private static var titlesPaneSearchQuery = ""
     static var searchField = NSSearchField(frame: .zero)
     static var noWindowLabel = NSTextField(labelWithString: NSLocalizedString("No Window", comment: ""))
@@ -299,21 +300,21 @@ class TilesView {
     /// under it would be hovered in turn, and so on to the end of the list.
     static func reveal(_ tile: TileView, _ fromMouse: Bool) {
         let isMouseOnTitles = fromMouse && titlesPane.contains(TilesPanel.shared.mouseLocationOutsideOfEventStream)
-        scrollView.contentView.scrollToVisible(tile.frame)
-        if !isMouseOnTitles { titlesPane.reveal(tile) }
-        sideScrolledByHover = fromMouse && !titlesPane.isHidden ? (isMouseOnTitles ? scrollView : titlesPane) : nil
+        let tilesMoved = scrollView.contentView.scrollToVisible(tile.frame)
+        let titlesMoved = !isMouseOnTitles && titlesPane.reveal(tile)
+        hoverScrolledTiles = fromMouse && (hoverScrolledTiles || (isMouseOnTitles && tilesMoved))
+        hoverScrolledTitles = fromMouse && (hoverScrolledTitles || titlesMoved)
     }
 
-    /// The mouse left the panel: the side that followed it goes back to the selected window.
+    /// The mouse left the panel: a side that hover scrolled goes back to the selected window.
     static func revealSelectedAfterHover() {
-        guard let side = sideScrolledByHover else { return }
-        sideScrolledByHover = nil
-        guard let tile = selectedTile() else { return }
-        if side === titlesPane {
-            titlesPane.reveal(tile)
-        } else {
-            scrollView.contentView.scrollToVisible(tile.frame)
+        guard hoverScrolledTiles || hoverScrolledTitles else { return }
+        if let tile = selectedTile() {
+            if hoverScrolledTiles { scrollView.contentView.scrollToVisible(tile.frame) }
+            if hoverScrolledTitles { titlesPane.reveal(tile) }
         }
+        hoverScrolledTiles = false
+        hoverScrolledTitles = false
     }
 
     private static func selectedTile() -> TileView? {
