@@ -5,6 +5,8 @@ class SpacesEvents {
 
     static func observe() {
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(handleEvent), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        // once the apps have said at launch which windows they have
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { UnlistedWindows.review() }
     }
 
     @objc private static func handleEvent(_ notification: Notification) {
