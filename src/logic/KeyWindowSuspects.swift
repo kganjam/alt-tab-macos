@@ -138,7 +138,12 @@ enum KeyWindowSuspects {
                 return
             }
             Diagnostics.log("KEYWIN", "repairing suspects \(suspectWids) pid=\(pid): raise each, then hand key status back to #\(focusedWid)")
-            for window in targets where stillShown(window) { raise(window) }
+            var left = [CGWindowID]()
+            for window in targets {
+                if stillShown(window) { raise(window) } else if let wid = window.cgWindowId { left.append(wid) }
+            }
+            // still suspects, for when their Desktop is shown
+            if !left.isEmpty { DispatchQueue.main.async { left.forEach { suspects[$0] = pid } } }
             handBack(to: back, pid: pid)
         }
     }

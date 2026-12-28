@@ -361,6 +361,8 @@ class App: AppCenterApplication {
     private static var inputCaptureLastActivityAt: CFAbsoluteTime = 0
     private static var parHideToken = 0
     private static var parHideVisualReassertedToken = 0
+    /// The switcher is gone, and only the hand-off to a Parallels window keeps `appIsBeingUsed`.
+    static var isParallelsHandOffPending: Bool { appIsBeingUsed && parHideVisualReassertedToken == parHideToken }
     private static var parHideVisualReassertCount = 0
     private static var parHideVisualReassertAt: CFAbsoluteTime = 0
     private struct ParGuestForegroundState {

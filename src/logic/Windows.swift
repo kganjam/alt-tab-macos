@@ -775,7 +775,7 @@ class Windows {
         guard RuntimeFlags.zOrderFixesEnabled else { return }
         let generation = currentZOrderFocusGeneration()
         let enqueuedAt = CFAbsoluteTimeGetCurrent()
-        let wasShown = wasOnShownDesktop(targetWid)
+        let late = LateFocus(targetWid)
         BackgroundWork.zOrderCacheQueue.addOperationAfter(deadline: .now() + .milliseconds(delayMs)) {
             let queueWaitMs = (CFAbsoluteTimeGetCurrent() - enqueuedAt) * 1000
             guard isCurrentZOrderFocusGeneration(generation) else { return }
@@ -796,7 +796,7 @@ class Windows {
                 return
             }
             let top = actual.first.map { "#\($0.wid) \($0.owner)" } ?? "nil"
-            if let hold = repairHold(wid: targetWid, wasShown: wasShown, blocker: actual.first?.wid) {
+            if let hold = repairHold(wid: targetWid, wasShown: late.wasShown, blocker: actual.first?.wid) {
                 Diagnostics.log("FOCUSHOLD", "\(hold.rawValue): #\(targetWid) not raised again \(delayMs)ms after the switch, top=\(top)")
                 return
             }
@@ -828,12 +828,13 @@ class Windows {
                 guard isCurrentZOrderFocusGeneration(generation) else { return }
                 guard let target = list.first(where: { $0.cgWindowId == targetWid }) else { return }
                 BackgroundWork.accessibilityCommandsQueue.addOperation { [weak target] in
-                    guard isCurrentZOrderFocusGeneration(generation) else { return }
-                    guard let target else { return }
+                    guard let target, !late.isOff("native retry") else { return }
                     if let appAx = target.application.axUiElement, let windowAx = target.axUiElement {
                         AXUIElementSetMessagingTimeout(appAx, 0.25)
                         AXUIElementSetMessagingTimeout(windowAx, 0.25)
                         try? appAx.setAttribute(kAXFocusedWindowAttribute, windowAx)
+                        // a busy app holds that call for its whole 250 ms
+                        guard !late.isOff("native retry's raise") else { return }
                     }
                     try? target.axUiElement?.focusWindow()
                     Diagnostics.log("ZRESTORE", "native target-only AX retry done target=#\(targetWid) pid=\(targetPid)")
@@ -948,6 +949,30 @@ class Windows {
         return FocusRepairTestable.hold(wasShown: wasShown, sliding: now.sliding, shown: now.shown, target: wid.spaces(), blocker: blocker?.spaces() ?? [])
     }
 
+    /// A focus asked again from a queue: made when it is decided, looked at when it goes out. The user may have
+    /// switched, clicked elsewhere or left the Desktop in between.
+    struct LateFocus {
+        let wid: CGWindowID
+        let wasShown: Bool
+        private let generation = Windows.currentZOrderFocusGeneration()
+        private let at = CFAbsoluteTimeGetCurrent()
+
+        init(_ wid: CGWindowID) {
+            self.wid = wid
+            wasShown = Windows.wasOnShownDesktop(wid)
+        }
+
+        func isOff(_ source: String) -> Bool {
+            let why: String?
+            if !Windows.isCurrentZOrderFocusGeneration(generation) { why = "newer switch" }
+            else if Windows.userClickedDifferentWindowSince(at, targetWid: wid) { why = "clicked elsewhere" }
+            else { why = Windows.repairHold(wid: wid, wasShown: wasShown)?.rawValue }
+            guard let why else { return false }
+            Diagnostics.log("FOCUSHOLD", "\(why): \(source) of #\(wid) dropped after \(Int((CFAbsoluteTimeGetCurrent() - at) * 1000))ms")
+            return true
+        }
+    }
+
     /// Main thread. The same for the current focus target. The user having left its Desktop ends its enforcement.
     private static func holdRepairOfCurrentTarget(blocker: CGWindowID?) -> Bool {
         guard let current = recentZOrderIntents.last else { return false }
@@ -977,8 +1002,9 @@ class Windows {
     }
 
     private static func endEnforcementOnDesktopLeft() {
-        // It also closes the switcher, which may be open, or be what the Desktop was changed from.
-        if !App.appIsBeingUsed { App.noteDirectFocusOutsideAltTab(nil) }
+        // It also closes the switcher, which may be open, or be what the Desktop was changed from. A Parallels
+        // hand-off goes on with the switcher gone, and would put its window in front again.
+        if !App.appIsBeingUsed || App.isParallelsHandOffPending { App.noteDirectFocusOutsideAltTab(nil) }
         releaseZOrderEnforcement(clearGuard: false)
     }
 
@@ -1108,9 +1134,14 @@ class Windows {
     static func releaseZOrderEnforcementForSameAppKeyboardFocusMove(wid: CGWindowID, pid: pid_t, label: String) -> Bool {
         guard recentExternalKeyboardInputFollowsAltTabTarget(requireReleasable: true) else { return false }
         guard let current = recentZOrderIntents.last, current.pid == pid, current.wid != wid else { return false }
-        Diagnostics.log("ZENFORCE", "released by same-app keyboard foreground move: \(label) focused=#\(wid) target=#\(current.wid) key=\(lastExternalKeyboardInputLabel)")
-        Diagnostics.log("GUARD", "released stale z-order enforcement by same-app keyboard foreground move: \(label) focused=#\(wid) target=#\(current.wid) key=\(lastExternalKeyboardInputLabel)")
-        releaseZOrderEnforcement(clearGuard: true)
+        let release = {
+            guard let latest = recentZOrderIntents.last, latest.wid == current.wid, latest.timestamp == current.timestamp else { return }
+            Diagnostics.log("ZENFORCE", "released by same-app keyboard foreground move: \(label) focused=#\(wid) target=#\(current.wid) key=\(lastExternalKeyboardInputLabel)")
+            Diagnostics.log("GUARD", "released stale z-order enforcement by same-app keyboard foreground move: \(label) focused=#\(wid) target=#\(current.wid) key=\(lastExternalKeyboardInputLabel)")
+            releaseZOrderEnforcement(clearGuard: true)
+        }
+        // the fast monitor calls this from its own queue, and the intents are the main thread's
+        if Thread.isMainThread { release() } else { DispatchQueue.main.async(execute: release) }
         return true
     }
 
@@ -1427,6 +1458,7 @@ class Windows {
             }
             let failureSet = Set(failures)
             guard let window = list.first(where: { $0.cgWindowId == targetWid }) else { return }
+            if Spaces.shownNow().sliding || (recentZOrderIntents.last?.wid == targetWid && holdRepairOfCurrentTarget(blocker: nil)) { return }
             if failureSet == ["axWidMismatch"] {
                 repairAxFocusOnly(window: window, targetWid: targetWid, targetPid: targetPid, label: label)
                 return
@@ -1455,7 +1487,6 @@ class Windows {
                 Diagnostics.log("MONITOR", "repair skipped focused sibling/dialog axWid=#\(ax) target=#\(targetWid) failures=\(failures.joined(separator: ","))")
                 return
             }
-            if recentZOrderIntents.last?.wid == targetWid && holdRepairOfCurrentTarget(blocker: state.topWid) { return }
             lastInvariantRepairAt = now
             Diagnostics.log("MONITOR", "repairing invariant \(label) target=#\(targetWid) z\(targetZ) top=#\(state.topWid ?? 0) \(state.topOwner) failures=\(failures.joined(separator: ","))")
             fastRepairTargetZOrder(window: window, wid: targetWid, pid: targetPid, targetIsPar: window.application.isParallelsCoherence, targetZ: targetZ, topWid: state.topWid, topOwner: state.topOwner, attempt: 0)
@@ -1472,8 +1503,9 @@ class Windows {
         }
         lastInvariantRepairAt = CFAbsoluteTimeGetCurrent()
         Diagnostics.log("MONITOR", "repairing AX invariant \(label) target=#\(targetWid)")
+        let late = LateFocus(targetWid)
         BackgroundWork.accessibilityCommandsQueue.addOperation { [weak window] in
-            guard let window else { return }
+            guard let window, !late.isOff("AX repair") else { return }
             if let appAx = window.application.axUiElement, let selfAx = window.axUiElement {
                 try? appAx.setAttribute(kAXFocusedWindowAttribute, selfAx)
             }
@@ -2183,14 +2215,17 @@ class Windows {
         // target, corrupting frontmostPid. User clicks are already
         // handled above via the mouse click check.
         // Counter-raise only for Parallels (they actively fight back).
+        // Not on the way to, or on, another Desktop: there it is the app the user went to.
+        if app.isParallelsCoherence, recentZOrderIntents.last?.wid == target.cgWindowId, holdRepairOfCurrentTarget(blocker: nil) { return false }
         if app.isParallelsCoherence, counterRaiseCount < maxCounterRaises {
             counterRaiseCount += 1
             Diagnostics.log("COUNTER", "Parallels stole front (attempt \(counterRaiseCount)/\(maxCounterRaises)), counter-raising \(target.debugId ?? "?")")
+            let late = target.cgWindowId.map { LateFocus($0) }
             if let targetWid = target.cgWindowId {
                 restoreFrontmostToTarget(targetWid: targetWid, targetPid: target.application.pid, frontPid: app.pid, source: "COUNTER", bypassThrottle: true)
             }
             BackgroundWork.accessibilityCommandsQueue.addOperation { [weak target] in
-                guard let target else { return }
+                guard let target, late?.isOff("counter-raise") != true else { return }
                 try? target.axUiElement?.focusWindow()
                 Diagnostics.log("API", "COUNTER AX focusWindow done")
             }
@@ -2207,6 +2242,7 @@ class Windows {
               let target = list.first(where: { $0.cgWindowId == targetWid }),
               target.application.pid != app.pid else { return false }
         guard recentZOrderIntents.last?.wid == targetWid else { return false }
+        if holdRepairOfCurrentTarget(blocker: nil) { return false } // the app of the Desktop the user went to
         // A recent user click in a Parallels Coherence window means this
         // activation is most likely a NEW window the click opened in another
         // guest proxy pid (Parallels hosts a freshly-opened Windows window in a
@@ -2230,9 +2266,10 @@ class Windows {
         counterRaiseCount += 1
         let ageMs = Int((now - App.lastAltTabFocusAt) * 1000)
         Diagnostics.log("COUNTER", "stale Parallels \(reason) pid=\(app.pid) wid=#\(wid ?? 0) age=\(ageMs)ms attempt=\(counterRaiseCount)/\(maxCounterRaises); restoring \(target.debugId ?? "?")")
+        let late = LateFocus(targetWid)
         restoreFrontmostToTarget(targetWid: targetWid, targetPid: target.application.pid, frontPid: app.pid, source: "COUNTER", bypassThrottle: true)
         BackgroundWork.accessibilityCommandsQueue.addOperation { [weak target] in
-            guard let target else { return }
+            guard let target, !late.isOff("counter-raise") else { return }
             try? target.axUiElement?.focusWindow()
             Diagnostics.log("API", "post-AltTab COUNTER AX focusWindow done")
         }
