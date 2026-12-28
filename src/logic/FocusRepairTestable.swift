@@ -7,6 +7,8 @@ enum FocusRepairTestable {
         /// The Desktop is changing: both Desktops' windows are on screen, so the target is not the top one, and
         /// that is no reason to put it in front again.
         case sliding = "Desktop changing"
+        /// The same, told by the window above the target being on a Desktop not shown: macOS did not say it slides.
+        case passing = "another Desktop's window above"
         /// The target's Desktop was shown and no longer is.
         case left = "Desktop left"
     }
@@ -17,8 +19,28 @@ enum FocusRepairTestable {
     static func hold(wasShown: Bool, sliding: Bool, shown: Set<UInt64>, target: [UInt64], blocker: [UInt64] = []) -> Hold? {
         guard wasShown, !shown.isEmpty else { return nil }
         if !target.isEmpty && shown.isDisjoint(with: target) { return .left }
-        if sliding || (!blocker.isEmpty && shown.isDisjoint(with: blocker)) { return .sliding }
-        return nil
+        if sliding { return .sliding }
+        return !blocker.isEmpty && shown.isDisjoint(with: blocker) ? .passing : nil
+    }
+
+    enum Again: Equatable {
+        case ask
+        /// Asked again, or answered, moments ago.
+        case tooSoon
+        /// The app has not done the last request: another would only be one more to do late.
+        case unanswered
+    }
+
+    /// How long after an app's answer the window list may not show yet what it did.
+    static let settling = 0.1
+
+    /// Whether to ask the target's app again to bring its window forward. `sinceAnswer`: how long ago it did the last
+    /// request, nil if it has not. With another app in front, asking is what gets the target's back.
+    static func again(sinceAnswer: Double?, appInFront: Bool, sinceAgain: Double?, spacing: Double) -> Again {
+        if let sinceAgain, sinceAgain < spacing { return .tooSoon }
+        if !appInFront { return .ask }
+        guard let sinceAnswer else { return .unanswered }
+        return sinceAnswer < settling ? .tooSoon : .ask
     }
 
     /// The suspects to raise now: only those on a Desktop shown. The others wait until theirs is.

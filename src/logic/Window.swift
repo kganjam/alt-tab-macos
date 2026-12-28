@@ -871,6 +871,7 @@ class Window {
     }
 
     private func focusNativeMultiWindowNoWindows(_ psn: inout ProcessSerialNumber, _ targetWid: CGWindowID, _ preZ: [Windows.PreZEntry]) {
+        let ask = AppRequests.sent(application.pid)
         _SLPSSetFrontProcessWithOptions(&psn, targetWid, SLPSMode.noWindows.rawValue)
         Diagnostics.markSwitchPhase("slpsDone", extra: "nativeMultiWindow noWindows")
         makeKeyWindow(&psn)
@@ -890,6 +891,7 @@ class Window {
                 forceNativeWindowFrontAfterAxTimeout(&psn, targetWid)
             }
         }
+        AppRequests.awaitAnswer(application.pid, ask)
         Windows.retryNativeFocusTargetIfNeeded(targetWid: targetWid, targetPid: application.pid, delayMs: 160)
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(50)) {
             Windows.previewSelectedWindowIfNeeded()
@@ -897,6 +899,7 @@ class Window {
     }
 
     private func focusNativeMultiWindowUserGenerated(_ psn: inout ProcessSerialNumber, _ targetWid: CGWindowID, _ preZ: [Windows.PreZEntry]) {
+        let ask = AppRequests.sent(application.pid)
         _SLPSSetFrontProcessWithOptions(&psn, targetWid, SLPSMode.noWindows.rawValue)
         Diagnostics.markSwitchPhase("slpsDone", extra: "nativeMultiWindow noWindows makeKey asyncRaise")
         makeKeyWindow(&psn)
@@ -905,10 +908,11 @@ class Window {
         Diagnostics.markSwitchPhase("cgsOrderDone", extra: "nativeMultiWindow noWindows asyncRaise err=\(orderErr.rawValue)")
         manuallyUpdateFocusOrderForDirectFocus()
         Windows.armNativeFocusZOrderIntent(for: self, preZ: preZ)
-        if queueNativeWindowAxRaise(targetWid) {
+        if queueNativeWindowAxRaise(targetWid, ask) {
             observeNativeTargetAtZ0Async(targetWid)
         } else {
             raiseNativeWindowViaAx(targetWid, phase: "axRaiseDone")
+            AppRequests.awaitAnswer(application.pid, ask)
         }
         Windows.retryNativeFocusTargetIfNeeded(targetWid: targetWid, targetPid: application.pid, delayMs: 120)
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(50)) {
@@ -1027,12 +1031,13 @@ class Window {
         }
     }
 
-    private func queueNativeWindowAxRaise(_ targetWid: CGWindowID) -> Bool {
+    private func queueNativeWindowAxRaise(_ targetWid: CGWindowID, _ ask: Int) -> Bool {
         guard let target = nativeFocusAxElement(targetWid) else { return false }
         let generation = Windows.currentZOrderFocusGeneration()
         let timeout = nativeMultiWindowAxTimeout()
         let enqueuedAt = CFAbsoluteTimeGetCurrent()
         let wasShown = Windows.wasOnShownDesktop(targetWid)
+        let pid = application.pid
         BackgroundWork.accessibilityCommandsQueue.addOperation {
             let startedAt = CFAbsoluteTimeGetCurrent()
             let queueWaitMs = (startedAt - enqueuedAt) * 1000
@@ -1057,6 +1062,7 @@ class Window {
             guard Windows.isCurrentZOrderFocusGeneration(generation) else { return }
             AXUIElementSetMessagingTimeout(axTarget.axElement, timeout)
             try? axTarget.axElement.performAction(kAXRaiseAction as String)
+            AppRequests.awaitAnswer(pid, ask)
             let finishedAt = CFAbsoluteTimeGetCurrent()
             Diagnostics.log("AXRAISE", String(format: "wid=%u source=%@ queueWait=%.1fms age=%.0fms resolve=%.1fms raise=%.1fms async=true", targetWid, axTarget.source, queueWaitMs, axTarget.ageMs, (resolvedAt - startedAt) * 1000, (finishedAt - resolvedAt) * 1000))
         }

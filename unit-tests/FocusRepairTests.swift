@@ -7,7 +7,7 @@ final class FocusRepairTests: XCTestCase {
     /// Desktops passing by were above the target, so it was put in front again four times, and iTerm took the user back.
     func testASwipeIsNotFought() {
         XCTAssertEqual(F.hold(wasShown: true, sliding: true, shown: [1], target: [1]), .sliding)
-        XCTAssertEqual(F.hold(wasShown: true, sliding: false, shown: [1], target: [1], blocker: [4]), .sliding, "without macOS saying so")
+        XCTAssertEqual(F.hold(wasShown: true, sliding: false, shown: [1], target: [1], blocker: [4]), .passing, "without macOS saying so")
         XCTAssertEqual(F.hold(wasShown: true, sliding: false, shown: [4], target: [1], blocker: [4]), .left)
         XCTAssertEqual(F.hold(wasShown: true, sliding: true, shown: [4], target: [1]), .left)
     }
@@ -22,6 +22,31 @@ final class FocusRepairTests: XCTestCase {
     func testAWindowOnAnotherDesktopIsWhereTheUserIsGoing() {
         XCTAssertNil(F.hold(wasShown: false, sliding: false, shown: [2055], target: [1905]))
         XCTAssertNil(F.hold(wasShown: false, sliding: true, shown: [2055], target: [1905], blocker: [2055]))
+    }
+
+    /// 2026-12-28 07:05:14.778: alt-tab to an iTerm window, which iTerm brought forward 1.049 s later. It was asked again
+    /// 0.298, 0.516, 0.899 and 1.097 s after the switch, did each of those in turn, the last 2.371 s after it, and took
+    /// the user back from the Desktop they had swiped to.
+    func testAnAppThatHasNotAnsweredIsNotAskedAgain() {
+        let decisions = [0.298, 0.516, 0.899, 1.097].map {
+            F.again(sinceAnswer: $0 < 1.049 ? nil : $0 - 1.049, appInFront: true, sinceAgain: nil, spacing: 0.2)
+        }
+        XCTAssertEqual(decisions, [.unanswered, .unanswered, .unanswered, .tooSoon])
+    }
+
+    func testAnAppThatAnsweredIsAskedAgainForAWindowStillNotOnTop() {
+        XCTAssertEqual(F.again(sinceAnswer: 0.15, appInFront: true, sinceAgain: nil, spacing: 0.2), .ask)
+        XCTAssertEqual(F.again(sinceAnswer: 0.15, appInFront: true, sinceAgain: 0.18, spacing: 0.2), .tooSoon)
+        XCTAssertEqual(F.again(sinceAnswer: 0.15, appInFront: true, sinceAgain: 0.25, spacing: 0.2), .ask)
+        XCTAssertEqual(F.again(sinceAnswer: 0.15, appInFront: true, sinceAgain: 0.18, spacing: 0), .ask, "no spacing set")
+    }
+
+    /// Another app took the front (a Parallels one raises itself late): the target's gets it back, answered or not.
+    func testAnotherAppInFrontIsAnswered() {
+        XCTAssertEqual(F.again(sinceAnswer: nil, appInFront: false, sinceAgain: nil, spacing: 0.2), .ask)
+        XCTAssertEqual(F.again(sinceAnswer: 0.01, appInFront: false, sinceAgain: nil, spacing: 0.2), .ask)
+        XCTAssertEqual(F.again(sinceAnswer: nil, appInFront: false, sinceAgain: 0.1, spacing: 0.2), .tooSoon)
+        XCTAssertEqual(F.again(sinceAnswer: nil, appInFront: true, sinceAgain: 0.3, spacing: 0.2), .unanswered)
     }
 
     func testUnknownDesktopsHoldNothing() {

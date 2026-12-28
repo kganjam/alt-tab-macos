@@ -804,6 +804,7 @@ class Windows {
                releaseZOrderEnforcementForNewerForegroundWindow(wid: blocker.wid, pid: blocker.pid, owner: blocker.owner, label: "native-target-retry") {
                 return
             }
+            guard AppRequests.again(targetPid) == .ask else { return } // the enforcement looks again
             if let blockerWid = actual.first?.wid {
                 let pairErr = CGSOrderWindow(CGS_CONNECTION, targetWid, CGSWindowOrderingMode.above.rawValue, blockerWid)
                 if pairErr == .success {
@@ -829,6 +830,8 @@ class Windows {
                 guard let target = list.first(where: { $0.cgWindowId == targetWid }) else { return }
                 BackgroundWork.accessibilityCommandsQueue.addOperation { [weak target] in
                     guard let target, !late.isOff("native retry") else { return }
+                    let ask = AppRequests.sent(targetPid, again: true)
+                    defer { AppRequests.awaitAnswer(targetPid, ask) }
                     if let appAx = target.application.axUiElement, let windowAx = target.axUiElement {
                         AXUIElementSetMessagingTimeout(appAx, 0.25)
                         AXUIElementSetMessagingTimeout(windowAx, 0.25)
@@ -1489,6 +1492,7 @@ class Windows {
             }
             // the same with the window above it, which a swipe brings before macOS says that it slides
             if recentZOrderIntents.last?.wid == targetWid && holdRepairOfCurrentTarget(blocker: state.topWid) { return }
+            if !window.application.isParallelsCoherence && AppRequests.again(targetPid) != .ask { return }
             lastInvariantRepairAt = now
             Diagnostics.log("MONITOR", "repairing invariant \(label) target=#\(targetWid) z\(targetZ) top=#\(state.topWid ?? 0) \(state.topOwner) failures=\(failures.joined(separator: ","))")
             fastRepairTargetZOrder(window: window, wid: targetWid, pid: targetPid, targetIsPar: window.application.isParallelsCoherence, targetZ: targetZ, topWid: state.topWid, topOwner: state.topOwner, attempt: 0)
@@ -1503,11 +1507,14 @@ class Windows {
             Diagnostics.log("MONITOR", "AX-only repair skipped after keyboard input \(label) target=#\(targetWid)")
             return
         }
+        if !window.application.isParallelsCoherence && AppRequests.again(targetPid) != .ask { return }
         lastInvariantRepairAt = CFAbsoluteTimeGetCurrent()
         Diagnostics.log("MONITOR", "repairing AX invariant \(label) target=#\(targetWid)")
         let late = LateFocus(targetWid)
         BackgroundWork.accessibilityCommandsQueue.addOperation { [weak window] in
             guard let window, !late.isOff("AX repair") else { return }
+            let ask = AppRequests.sent(targetPid, again: true)
+            defer { AppRequests.awaitAnswer(targetPid, ask) }
             if let appAx = window.application.axUiElement, let selfAx = window.axUiElement {
                 try? appAx.setAttribute(kAXFocusedWindowAttribute, selfAx)
             }
@@ -1654,6 +1661,11 @@ class Windows {
             Diagnostics.log("GUARD", "released stale z-order enforcement by same-app untracked foreground window: blocker=#\(blocker) target=#\(mostRecent.wid)")
             releaseZOrderEnforcement(clearGuard: true)
         } else if targetZPos > 0 {
+            let native = !window.application.isParallelsCoherence
+            let again = native ? AppRequests.again(mostRecent.pid) : .ask
+            // Not an attempt: the app may do the last one yet. The fast monitor goes on ordering the window itself,
+            // which asks nothing of the app.
+            if again == .unanswered { return }
             // When WindowServer is dropping order requests (degraded, e.g. after a
             // watchdog kill) it can take many more attempts to win a raise, so the
             // retry budget doubles while degraded. `WindowServerHealth.isDegraded`
@@ -1681,11 +1693,13 @@ class Windows {
             WindowServerHealth.recordCgsOrderResult(success: err == .success)
             if err == .success {
                 Diagnostics.log("ZENFORCE", "INTERVENE CGSOrderWindow(wid=\(mostRecent.wid) above all) → OK fixed z\(targetZPos)→z0")
-                reassertFrontmostToTarget(targetWid: mostRecent.wid, targetPid: mostRecent.pid, frontPid: nil, source: "ZENFORCE")
+                if again == .ask {
+                    reassertFrontmostToTarget(targetWid: mostRecent.wid, targetPid: mostRecent.pid, frontPid: nil, source: "ZENFORCE")
+                }
             } else {
                 // CGSOrderWindow was dropped by a degraded WindowServer. Escalate
                 // via an independent path, chosen by blocker kind:
-                if window.application.isParallelsCoherence || nativeReassertDue(wid: mostRecent.wid) {
+                if again == .ask {
                     reassertFrontmostToTarget(targetWid: mostRecent.wid, targetPid: mostRecent.pid, frontPid: nil, source: "ZENFORCE")
                 }
                 if window.application.isParallelsCoherence {
@@ -1932,7 +1946,6 @@ class Windows {
     /// Only fires while ZENFORCE is active (poll-driven, 200ms cadence).
     private static var lastFrontMismatchLogged: pid_t? = nil
     private static var lastFrontRestoreAt: CFAbsoluteTime = 0
-    private static var lastNativeReassertAt = [CGWindowID: CFAbsoluteTime]()
     private static func diagnoseFrontmostMismatch(targetWid: CGWindowID, targetPid: pid_t, atZ0: Bool) {
         guard atZ0 else { lastFrontMismatchLogged = nil; return }
         let frontPid = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1
@@ -1983,6 +1996,7 @@ class Windows {
         if target.application.isParallelsCoherence && ParallelsKeyRouting.interceptReassert(target, source: source) { return }
         var psn = ProcessSerialNumber()
         GetProcessForPID(targetPid, &psn)
+        let ask = target.application.isParallelsCoherence ? nil : AppRequests.sent(targetPid, again: true)
         if target.application.isParallelsCoherence {
             let mode = RuntimeFlags.parallelsTargetUserGeneratedFocusEnabled ? SLPSMode.userGenerated : SLPSMode.noWindows
             _SLPSSetFrontProcessWithOptions(&psn, targetWid, mode.rawValue)
@@ -2023,6 +2037,7 @@ class Windows {
                 }
             }
             try? target.axUiElement?.focusWindow()
+            if let ask { AppRequests.awaitAnswer(targetPid, ask) }
         }
     }
 
@@ -2032,21 +2047,6 @@ class Windows {
         if !isCurrentZOrderFocusGeneration(generation) { return "newer-switch" }
         if clickAfter { return "user-clicked-elsewhere" }
         return nil
-    }
-
-    /// ZENFORCE re-checks every few ms while an activation is still in flight, and
-    /// CGSOrderWindow fails cross-process (err 1000), so without spacing one switch fires
-    /// 4–11 SLPS+AX re-asserts back to back at the target app.
-    private static func nativeReassertDue(wid: CGWindowID) -> Bool {
-        let spacing = Double(RuntimeFlags.zEnforceNativeReassertSpacingMs) / 1000
-        let now = CFAbsoluteTimeGetCurrent()
-        if spacing > 0, let last = lastNativeReassertAt[wid], now - last < spacing {
-            Diagnostics.log("ZENFORCE", String(format: "wid=%u native re-assert spaced (%.0fms since last)", wid, (now - last) * 1000))
-            return false
-        }
-        lastNativeReassertAt = lastNativeReassertAt.filter { now - $0.value < 5 }
-        lastNativeReassertAt[wid] = now
-        return true
     }
 
     /// Restore the correct z-order after a Parallels window close. macOS

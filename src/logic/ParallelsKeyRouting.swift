@@ -209,7 +209,8 @@ enum ParallelsKeyRouting {
         Diagnostics.log("PARKEY", "launcher panel #\(wid) of pid=\(window.application.pid) (\(window.application.localizedName ?? "?")) still up after \(Int(now - firstSeen))s with \(guestWindows) Windows windows: the launch never finished. Hidden from the switcher and left in place (no close/cancel control; quitting the helper would quit the Windows app). It goes away when the Windows app is quit and relaunched from its Mac stub")
     }
 
-    private static func frontPid() -> pid_t {
+    /// The app in front as WindowServer has it now.
+    static func frontPid() -> pid_t {
         var psn = ProcessSerialNumber()
         guard GetFrontProcess(&psn) == noErr else { return 0 }
         var pid: pid_t = 0
