@@ -1487,6 +1487,8 @@ class Windows {
                 Diagnostics.log("MONITOR", "repair skipped focused sibling/dialog axWid=#\(ax) target=#\(targetWid) failures=\(failures.joined(separator: ","))")
                 return
             }
+            // the same with the window above it, which a swipe brings before macOS says that it slides
+            if recentZOrderIntents.last?.wid == targetWid && holdRepairOfCurrentTarget(blocker: state.topWid) { return }
             lastInvariantRepairAt = now
             Diagnostics.log("MONITOR", "repairing invariant \(label) target=#\(targetWid) z\(targetZ) top=#\(state.topWid ?? 0) \(state.topOwner) failures=\(failures.joined(separator: ","))")
             fastRepairTargetZOrder(window: window, wid: targetWid, pid: targetPid, targetIsPar: window.application.isParallelsCoherence, targetZ: targetZ, topWid: state.topWid, topOwner: state.topOwner, attempt: 0)
