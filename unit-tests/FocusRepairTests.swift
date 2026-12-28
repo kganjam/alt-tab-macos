@@ -41,6 +41,13 @@ final class FocusRepairTests: XCTestCase {
         XCTAssertEqual(F.again(sinceAnswer: 0.15, appInFront: true, sinceAgain: 0.18, spacing: 0), .ask, "no spacing set")
     }
 
+    /// A Parallels window comes back on top 10 to 50 ms after a switch away from it, too soon to wait for.
+    func testNoSettlingAfterAParallelsWindow() {
+        XCTAssertEqual(F.again(sinceAnswer: 0.01, appInFront: true, sinceAgain: nil, spacing: 0.2), .tooSoon)
+        XCTAssertEqual(F.again(sinceAnswer: 0.01, appInFront: true, sinceAgain: nil, spacing: 0.2, settling: 0), .ask)
+        XCTAssertEqual(F.again(sinceAnswer: nil, appInFront: true, sinceAgain: nil, spacing: 0.2, settling: 0), .unanswered)
+    }
+
     /// Another app took the front (a Parallels one raises itself late): the target's gets it back, answered or not.
     func testAnotherAppInFrontIsAnswered() {
         XCTAssertEqual(F.again(sinceAnswer: nil, appInFront: false, sinceAgain: nil, spacing: 0.2), .ask)

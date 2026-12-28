@@ -36,7 +36,7 @@ enum FocusRepairTestable {
 
     /// Whether to ask the target's app again to bring its window forward. `sinceAnswer`: how long ago it did the last
     /// request, nil if it has not. With another app in front, asking is what gets the target's back.
-    static func again(sinceAnswer: Double?, appInFront: Bool, sinceAgain: Double?, spacing: Double) -> Again {
+    static func again(sinceAnswer: Double?, appInFront: Bool, sinceAgain: Double?, spacing: Double, settling: Double = settling) -> Again {
         if let sinceAgain, sinceAgain < spacing { return .tooSoon }
         if !appInFront { return .ask }
         guard let sinceAnswer else { return .unanswered }

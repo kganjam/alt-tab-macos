@@ -1039,6 +1039,7 @@ class Window {
         let wasShown = Windows.wasOnShownDesktop(targetWid)
         let pid = application.pid
         BackgroundWork.accessibilityCommandsQueue.addOperation {
+            defer { AppRequests.awaitAnswer(pid, ask) } // also when dropped below: the rest of the request is out
             let startedAt = CFAbsoluteTimeGetCurrent()
             let queueWaitMs = (startedAt - enqueuedAt) * 1000
             guard Windows.isCurrentZOrderFocusGeneration(generation) else {
@@ -1062,7 +1063,6 @@ class Window {
             guard Windows.isCurrentZOrderFocusGeneration(generation) else { return }
             AXUIElementSetMessagingTimeout(axTarget.axElement, timeout)
             try? axTarget.axElement.performAction(kAXRaiseAction as String)
-            AppRequests.awaitAnswer(pid, ask)
             let finishedAt = CFAbsoluteTimeGetCurrent()
             Diagnostics.log("AXRAISE", String(format: "wid=%u source=%@ queueWait=%.1fms age=%.0fms resolve=%.1fms raise=%.1fms async=true", targetWid, axTarget.source, queueWaitMs, axTarget.ageMs, (resolvedAt - startedAt) * 1000, (finishedAt - resolvedAt) * 1000))
         }
@@ -1295,9 +1295,11 @@ class Window {
         // re-raises its Coherence window.
         let perWindowParToMac = shouldUsePerWindowNativeFocus()
         let parToMacSlpsMode: SLPSMode = perWindowParToMac ? .noWindows : .userGenerated
+        let ask = AppRequests.sent(application.pid)
         _SLPSSetFrontProcessWithOptions(&psn, targetWid, parToMacSlpsMode.rawValue)
         Diagnostics.markSwitchPhase("slpsDone", extra: "parToMac mode=\(perWindowParToMac ? "noWindows" : "userGenerated")")
         try? axUiElement?.focusWindow()
+        AppRequests.awaitAnswer(application.pid, ask)
         Diagnostics.markSwitchPhase("axSyncDone", extra: "parToMac wid=\(targetWid)")
         let orderErr = CGSOrderWindow(CGS_CONNECTION, targetWid, CGSWindowOrderingMode.above.rawValue, 0)
         Diagnostics.markSwitchPhase("cgsOrderDone", extra: "parToMac err=\(orderErr.rawValue)")

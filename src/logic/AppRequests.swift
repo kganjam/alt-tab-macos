@@ -39,25 +39,29 @@ enum AppRequests {
             let app = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(app, Float(patience))
             var focused: AnyObject?
-            AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &focused)
+            let error = AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &focused)
             let ask: Ask? = withLock {
                 guard asks[pid]?.id == id else { return nil }
+                // whatever it says: an app that takes no such message would else never be asked again
                 asks[pid]?.answeredAt = CFAbsoluteTimeGetCurrent()
                 return asks[pid]
             }
             guard let ask else { return }
             let ms = Int(((ask.answeredAt ?? ask.at) - ask.at) * 1000)
-            if ask.toldWaiting || ms >= 250 { Diagnostics.log("REFRONT", "pid=\(pid) answered after \(ms)ms") }
+            guard ask.toldWaiting || ms >= 250 else { return }
+            let answer = error == .success || error == .noValue ? "answered" : "no answer (AX error \(error.rawValue))"
+            Diagnostics.log("REFRONT", "pid=\(pid) \(answer) after \(ms)ms")
         }
     }
 
     /// Whether to ask the app once more to bring the window of the current switch forward.
-    static func again(_ pid: pid_t, spacing: Double = Double(RuntimeFlags.zEnforceNativeReassertSpacingMs) / 1000) -> FocusRepairTestable.Again {
+    static func again(_ pid: pid_t, settling: Double = FocusRepairTestable.settling) -> FocusRepairTestable.Again {
         let now = CFAbsoluteTimeGetCurrent()
         // never asked, or so long ago that nothing says whether it answered
         guard let ask = withLock({ asks[pid] }), now - ask.at <= patience else { return .ask }
         let decision = FocusRepairTestable.again(sinceAnswer: ask.answeredAt.map { now - $0 }, appInFront: ParallelsKeyRouting.frontPid() == pid,
-                                                 sinceAgain: ask.againAt.map { now - $0 }, spacing: spacing)
+                                                 sinceAgain: ask.againAt.map { now - $0 },
+                                                 spacing: Double(RuntimeFlags.zEnforceNativeReassertSpacingMs) / 1000, settling: settling)
         // most apps answer in a few ms: only a wait worth reading about
         if decision == .unanswered, !ask.toldWaiting, now - ask.at >= 0.1 {
             withLock { if asks[pid]?.id == ask.id { asks[pid]?.toldWaiting = true } }

@@ -208,6 +208,8 @@ class Windows {
         /// activation.
         var preZRanking: [PreZEntry] = []
         static let maxRaiseAttempts = 6
+        /// Each is a request the app did without its window coming to the top.
+        static let maxNativeRaiseAttempts = 3
         static let maxExpectedRestoreAttempts = 6
     }
 
@@ -832,6 +834,7 @@ class Windows {
                     guard let target, !late.isOff("native retry") else { return }
                     let ask = AppRequests.sent(targetPid, again: true)
                     defer { AppRequests.awaitAnswer(targetPid, ask) }
+                    Diagnostics.log("REFRONT", "native retry: #\(targetWid) pid=\(targetPid) put in front again")
                     if let appAx = target.application.axUiElement, let windowAx = target.axUiElement {
                         AXUIElementSetMessagingTimeout(appAx, 0.25)
                         AXUIElementSetMessagingTimeout(windowAx, 0.25)
@@ -1515,6 +1518,7 @@ class Windows {
             guard let window, !late.isOff("AX repair") else { return }
             let ask = AppRequests.sent(targetPid, again: true)
             defer { AppRequests.awaitAnswer(targetPid, ask) }
+            Diagnostics.log("REFRONT", "AX repair: #\(targetWid) pid=\(targetPid) put in front again")
             if let appAx = window.application.axUiElement, let selfAx = window.axUiElement {
                 try? appAx.setAttribute(kAXFocusedWindowAttribute, selfAx)
             }
@@ -1661,17 +1665,16 @@ class Windows {
             Diagnostics.log("GUARD", "released stale z-order enforcement by same-app untracked foreground window: blocker=#\(blocker) target=#\(mostRecent.wid)")
             releaseZOrderEnforcement(clearGuard: true)
         } else if targetZPos > 0 {
+            // Not an attempt: the app may do the last one yet, and CGSOrderWindow fails for another app's window anyway.
+            // What a Parallels window comes back above within 50 ms is asked for as soon as the app has answered.
             let native = !window.application.isParallelsCoherence
-            let again = native ? AppRequests.again(mostRecent.pid) : .ask
-            // Not an attempt: the app may do the last one yet. The fast monitor goes on ordering the window itself,
-            // which asks nothing of the app.
-            if again == .unanswered { return }
+            if native && AppRequests.again(mostRecent.pid, settling: mostRecent.isParallelsInvolved ? 0 : FocusRepairTestable.settling) != .ask { return }
             // When WindowServer is dropping order requests (degraded, e.g. after a
             // watchdog kill) it can take many more attempts to win a raise, so the
             // retry budget doubles while degraded. `WindowServerHealth.isDegraded`
             // is driven by the CGSOrderWindow failure rate recorded below.
-            let maxAttempts = (RuntimeFlags.zOrderDegradedRecoveryEnabled && WindowServerHealth.isDegraded())
-                ? ZOrderIntent.maxRaiseAttempts * 2 : ZOrderIntent.maxRaiseAttempts
+            let budget = native ? ZOrderIntent.maxNativeRaiseAttempts : ZOrderIntent.maxRaiseAttempts
+            let maxAttempts = RuntimeFlags.zOrderDegradedRecoveryEnabled && WindowServerHealth.isDegraded() ? budget * 2 : budget
             guard mostRecent.raiseAttempts < maxAttempts else {
                 Diagnostics.log("ZENFORCE", "wid=\(mostRecent.wid) at z\(targetZPos), max \(maxAttempts) attempts — keeping intent for delayed activation counter")
                 return
@@ -1693,15 +1696,11 @@ class Windows {
             WindowServerHealth.recordCgsOrderResult(success: err == .success)
             if err == .success {
                 Diagnostics.log("ZENFORCE", "INTERVENE CGSOrderWindow(wid=\(mostRecent.wid) above all) → OK fixed z\(targetZPos)→z0")
-                if again == .ask {
-                    reassertFrontmostToTarget(targetWid: mostRecent.wid, targetPid: mostRecent.pid, frontPid: nil, source: "ZENFORCE")
-                }
+                reassertFrontmostToTarget(targetWid: mostRecent.wid, targetPid: mostRecent.pid, frontPid: nil, source: "ZENFORCE")
             } else {
                 // CGSOrderWindow was dropped by a degraded WindowServer. Escalate
                 // via an independent path, chosen by blocker kind:
-                if again == .ask {
-                    reassertFrontmostToTarget(targetWid: mostRecent.wid, targetPid: mostRecent.pid, frontPid: nil, source: "ZENFORCE")
-                }
+                reassertFrontmostToTarget(targetWid: mostRecent.wid, targetPid: mostRecent.pid, frontPid: nil, source: "ZENFORCE")
                 if window.application.isParallelsCoherence {
                     queueAxRecovery(for: window, wid: mostRecent.wid, pid: mostRecent.pid, attempt: attempt, generation: currentZOrderEnforcementGeneration())
                     Diagnostics.log("ZENFORCE", "wid=\(mostRecent.wid) at z\(targetZPos), focus reassert queued Parallels AX recovery #\(attempt)/\(maxAttempts)")
@@ -2012,6 +2011,7 @@ class Windows {
         let generation = currentZOrderFocusGeneration()
         let wasShown = wasOnShownDesktop(targetWid)
         BackgroundWork.accessibilityCommandsQueue.addOperation { [weak target] in
+            defer { if let ask { AppRequests.awaitAnswer(targetPid, ask) } } // also when dropped below
             guard let target else { return }
             let queueWaitMs = (CFAbsoluteTimeGetCurrent() - enqueuedAt) * 1000
             // Precise timestamp for this queued re-raise firing. `clickAfter=YES`
@@ -2037,7 +2037,6 @@ class Windows {
                 }
             }
             try? target.axUiElement?.focusWindow()
-            if let ask { AppRequests.awaitAnswer(targetPid, ask) }
         }
     }
 
