@@ -22,6 +22,26 @@ class Spaces {
         return CGSCopyWindowsWithOptionsAndTags(CGS_CONNECTION, 0, spaceIds as CFArray, options.rawValue, &set_tags, &clear_tags) as! [CGWindowID]
     }
 
+    /// The Spaces shown now, one per display, and whether a display is going from one to another. Read from
+    /// WindowServer, unlike `visibleSpaces`, which is as old as the last refresh. Any thread.
+    static func shownNow() -> (shown: Set<CGSSpaceID>, sliding: Bool) {
+        var shown = Set<CGSSpaceID>()
+        var sliding = false
+        for screen in CGSCopyManagedDisplaySpaces(CGS_CONNECTION) as? [NSDictionary] ?? [] {
+            if let id = (screen["Current Space"] as? NSDictionary)?["id64"] as? CGSSpaceID { shown.insert(id) }
+            guard !sliding, let display = screen["Display Identifier"] as? String else { continue }
+            // "Main" when the displays share their Spaces
+            let uuid = display == "Main" ? mainDisplayUuid() : display as CFString
+            if let uuid { sliding = SLSManagedDisplayIsAnimating(CGS_CONNECTION, uuid) }
+        }
+        return (shown, sliding)
+    }
+
+    private static func mainDisplayUuid() -> ScreenUuid? {
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(CGMainDisplayID()) else { return nil }
+        return CFUUIDCreateString(nil, uuid.takeRetainedValue())
+    }
+
     static func refresh() {
         refreshAllIdsAndIndexes()
         updateCurrentSpace()

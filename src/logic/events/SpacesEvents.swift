@@ -10,6 +10,7 @@ class SpacesEvents {
     }
 
     @objc private static func handleEvent(_ notification: Notification) {
+        Windows.releaseZOrderEnforcementForDesktopChange()
         Windows.requestZOrderTopReview(reason: "space-change-notification")
         throttler.throttleOrProceed {
             Logger.debug { notification.name.rawValue }

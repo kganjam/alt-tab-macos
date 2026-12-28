@@ -336,8 +336,11 @@
 		CC0000000000000000000C0B /* ApiTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000C0A /* ApiTestable.swift */; };
 		CC0000000000000000000C0C /* ApiTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000C0A /* ApiTestable.swift */; };
 		CC0000000000000000000D0B /* WindowSpaceTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000D0A /* WindowSpaceTestable.swift */; };
+		CC0000000000000000000F2B /* FocusRepairTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000F2A /* FocusRepairTestable.swift */; };
 		CC0000000000000000000D0C /* WindowSpaceTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000D0A /* WindowSpaceTestable.swift */; };
+		CC0000000000000000000F2C /* FocusRepairTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000F2A /* FocusRepairTestable.swift */; };
 		CC0000000000000000000D0E /* WindowSpaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000D0D /* WindowSpaceTests.swift */; };
+		CC0000000000000000000F2E /* FocusRepairTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000F2D /* FocusRepairTests.swift */; };
 		CC0000000000000000000E02 /* WindowTokensTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000E01 /* WindowTokensTestable.swift */; };
 		CC0000000000000000000E03 /* WindowTokensTestable.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000E01 /* WindowTokensTestable.swift */; };
 		CC0000000000000000000E05 /* WindowTokensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000E04 /* WindowTokensTests.swift */; };
@@ -824,7 +827,9 @@
 		CC0000000000000000000C08 /* SidePaneTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SidePaneTests.swift; sourceTree = "<group>"; };
 		CC0000000000000000000C0A /* ApiTestable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ApiTestable.swift; sourceTree = "<group>"; };
 		CC0000000000000000000D0A /* WindowSpaceTestable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WindowSpaceTestable.swift; sourceTree = "<group>"; };
+		CC0000000000000000000F2A /* FocusRepairTestable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FocusRepairTestable.swift; sourceTree = "<group>"; };
 		CC0000000000000000000D0D /* WindowSpaceTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WindowSpaceTests.swift; sourceTree = "<group>"; };
+		CC0000000000000000000F2D /* FocusRepairTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = FocusRepairTests.swift; sourceTree = "<group>"; };
 		CC0000000000000000000E01 /* WindowTokensTestable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WindowTokensTestable.swift; sourceTree = "<group>"; };
 		CC0000000000000000000E04 /* WindowTokensTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WindowTokensTests.swift; sourceTree = "<group>"; };
 		CC0000000000000000000C0D /* ApiTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ApiTests.swift; sourceTree = "<group>"; };
@@ -1253,6 +1258,7 @@
 				FBBE04962C343C68498C2DC6 /* WindowGroupsTests.swift */,
 				CC0000000000000000000C08 /* SidePaneTests.swift */,
 				CC0000000000000000000D0D /* WindowSpaceTests.swift */,
+				CC0000000000000000000F2D /* FocusRepairTests.swift */,
 				CC0000000000000000000E04 /* WindowTokensTests.swift */,
 				CC0000000000000000000C0D /* ApiTests.swift */,
 				5D1E0A7B3C2F4E6A9B8D1C03 /* ForeignCaptureDetectorTests.swift */,
@@ -1526,6 +1532,7 @@
 				65FEC79FE4BFDEA4A5C17788 /* WindowGroups.swift */,
 				CC0000000000000000000C06 /* WindowTokens.swift */,
 				CC0000000000000000000D0A /* WindowSpaceTestable.swift */,
+				CC0000000000000000000F2A /* FocusRepairTestable.swift */,
 				CC0000000000000000000E01 /* WindowTokensTestable.swift */,
 				5D1E0A7B3C2F4E6A9B8D1C01 /* ForeignCaptureDetector.swift */,
 				5D1E0A7B3C2F4E6A9B8D1C02 /* ScreenCaptureGuard.swift */,
@@ -2667,9 +2674,11 @@
 				CC0000000000000000000C05 /* SidePaneLayoutTestable.swift in Sources */,
 				CC0000000000000000000C09 /* SidePaneTests.swift in Sources */,
 				CC0000000000000000000D0E /* WindowSpaceTests.swift in Sources */,
+				CC0000000000000000000F2E /* FocusRepairTests.swift in Sources */,
 				CC0000000000000000000E05 /* WindowTokensTests.swift in Sources */,
 				CC0000000000000000000C0C /* ApiTestable.swift in Sources */,
 				CC0000000000000000000D0C /* WindowSpaceTestable.swift in Sources */,
+				CC0000000000000000000F2C /* FocusRepairTestable.swift in Sources */,
 				CC0000000000000000000E03 /* WindowTokensTestable.swift in Sources */,
 				CC0000000000000000000C0E /* ApiTests.swift in Sources */,
 				5D1E0A7B3C2F4E6A9B8D1C13 /* ForeignCaptureDetector.swift in Sources */,
@@ -2738,6 +2747,7 @@
 				CC0000000000000000000C07 /* WindowTokens.swift in Sources */,
 				CC0000000000000000000C0B /* ApiTestable.swift in Sources */,
 				CC0000000000000000000D0B /* WindowSpaceTestable.swift in Sources */,
+				CC0000000000000000000F2B /* FocusRepairTestable.swift in Sources */,
 				CC0000000000000000000E02 /* WindowTokensTestable.swift in Sources */,
 				5F21C9E42C6E94700091F72F /* CustomizeStyleSheet.swift in Sources */,
 				D04BA1621718FF26F8D5E75D /* CustomRecorderControl.swift in Sources */,

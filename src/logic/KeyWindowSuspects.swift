@@ -10,6 +10,10 @@ import Cocoa
 /// Accessibility can't see the bit (AXFocused/AXMain compare against NSApp), so suspects
 /// are inferred: AltTab targets never confirmed by the app's own focused window. Repair is
 /// what fixes it by hand: give the suspect real key status, then hand it back.
+///
+/// Raising a window shows it, and takes the user to its Desktop. So only apps with Chromium inside are tracked (no
+/// harm from the stale bit is known elsewhere), and a suspect waits until its Desktop is shown. Until 2026-12-28 a busy iTerm2
+/// had its windows raised one after the other, 49 times in a day, each time through the Desktops they were on (REL-120).
 /// Full write-up: docs/edge-phantom-key-window.md in the dotfiles repo.
 enum KeyWindowSuspects {
     private struct Pending {
@@ -56,6 +60,18 @@ enum KeyWindowSuspects {
 
     private static func isEligible(_ window: Window) -> Bool {
         !window.application.isParallelsCoherence && window.application.pid != ProcessInfo.processInfo.processIdentifier
+            && usesChromium(window.application)
+    }
+
+    private static var chromiumByBundle = [URL: Bool]()
+
+    private static func usesChromium(_ app: Application) -> Bool {
+        guard let url = app.bundleURL else { return FocusRepairTestable.usesChromium(bundleId: app.bundleIdentifier, frameworks: []) }
+        if let known = chromiumByBundle[url] { return known }
+        let frameworks = (try? FileManager.default.contentsOfDirectory(atPath: url.appendingPathComponent("Contents/Frameworks").path)) ?? []
+        let uses = FocusRepairTestable.usesChromium(bundleId: app.bundleIdentifier, frameworks: frameworks)
+        chromiumByBundle[url] = uses
+        return uses
     }
 
     private static func alreadyKey(_ window: Window) -> Bool {
@@ -107,9 +123,13 @@ enum KeyWindowSuspects {
     }
 
     private static func repair(pid: pid_t, focusedWid: CGWindowID, retriesLeft: Int) {
-        let suspectWids = suspects.filter { $0.value == pid && $0.key != focusedWid }.map { $0.key }
+        let now = Spaces.shownNow()
+        let ofApp = suspects.filter { $0.value == pid && $0.key != focusedWid }.map { (wid: $0.key, spaces: $0.key.spaces()) }
+        let suspectWids = FocusRepairTestable.raisable(ofApp, sliding: now.sliding, shown: now.shown)
         let targets = suspectWids.compactMap { wid in Windows.list.first { $0.cgWindowId == wid } }
-        suspects = suspects.filter { $0.value != pid }
+        suspects = suspects.filter { suspect in
+            suspect.value != pid || (!suspectWids.contains(suspect.key) && Windows.list.contains { $0.cgWindowId == suspect.key })
+        }
         guard !targets.isEmpty, let back = Windows.list.first(where: { $0.cgWindowId == focusedWid }) else { return }
         lastRepairAt = CFAbsoluteTimeGetCurrent()
         BackgroundWork.accessibilityCommandsQueue.addOperation {
@@ -118,7 +138,7 @@ enum KeyWindowSuspects {
                 return
             }
             Diagnostics.log("KEYWIN", "repairing suspects \(suspectWids) pid=\(pid): raise each, then hand key status back to #\(focusedWid)")
-            for window in targets { raise(window) }
+            for window in targets where stillShown(window) { raise(window) }
             handBack(to: back, pid: pid)
         }
     }
@@ -145,12 +165,22 @@ enum KeyWindowSuspects {
     private static func handBack(to window: Window, pid: pid_t) {
         guard let wid = window.cgWindowId else { return }
         for attempt in 1...2 {
+            // the user went to another Desktop meanwhile: the app picks its key window there
+            guard stillShown(window) else { return }
             raise(window)
             let focused = Applications.axFocusedWindowId(pid: pid, timeout: 1).wid
             Diagnostics.log("KEYWIN", "hand-back to #\(wid) attempt \(attempt): focused=#\(focused ?? 0)")
             if focused == wid { return }
         }
         Diagnostics.log("ANOMALY", "key-window repair could not hand key status back to #\(wid) pid=\(pid)")
+    }
+
+    private static func stillShown(_ window: Window) -> Bool {
+        guard let wid = window.cgWindowId, Windows.repairHold(wid: wid, wasShown: true) == nil else {
+            Diagnostics.log("KEYWIN", "#\(window.cgWindowId ?? 0) not raised: the Desktop changed")
+            return false
+        }
+        return true
     }
 
     /// AXRaise is `-[NSWindow makeKeyAndOrderFront:]` in AppKit: a real key transition, so

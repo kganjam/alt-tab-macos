@@ -132,6 +132,11 @@ func CGSCopyWindowsWithOptionsAndTags(_ cid: CGSConnectionID, _ owner: Int, _ sp
 @_silgen_name("CGSManagedDisplayGetCurrentSpace")
 func CGSManagedDisplayGetCurrentSpace(_ cid: CGSConnectionID, _ displayUuid: ScreenUuid) -> CGSSpaceID
 
+/// whether the display is going from one Space to another (a swipe, a switch, an app going fullscreen)
+/// * macOS 10.10+
+@_silgen_name("SLSManagedDisplayIsAnimating")
+func SLSManagedDisplayIsAnimating(_ cid: CGSConnectionID, _ displayUuid: ScreenUuid) -> Bool
+
 /// adds the provided windows to the provided spaces
 /// * macOS 10.10-12.2
 @_silgen_name("CGSAddWindowsToSpaces")

@@ -196,6 +196,9 @@ class Windows {
         var expectedRestoreAttempts: Int = 0
         var lastExpectedRestoreAt: CFAbsoluteTime = 0
         let isParallelsInvolved: Bool
+        /// Its Desktop was shown at the switch, none sliding, or since: when it no longer is, the user left (REL-120).
+        var wasShown: Bool
+        var lastHold: FocusRepairTestable.Hold?
         /// Snapshot of the top window-list z-order taken BEFORE we
         /// fired any focus call. Used to compute the *expected*
         /// post-focus order = [target] + preZ.filter{ != target }.
@@ -772,6 +775,7 @@ class Windows {
         guard RuntimeFlags.zOrderFixesEnabled else { return }
         let generation = currentZOrderFocusGeneration()
         let enqueuedAt = CFAbsoluteTimeGetCurrent()
+        let wasShown = wasOnShownDesktop(targetWid)
         BackgroundWork.zOrderCacheQueue.addOperationAfter(deadline: .now() + .milliseconds(delayMs)) {
             let queueWaitMs = (CFAbsoluteTimeGetCurrent() - enqueuedAt) * 1000
             guard isCurrentZOrderFocusGeneration(generation) else { return }
@@ -792,6 +796,10 @@ class Windows {
                 return
             }
             let top = actual.first.map { "#\($0.wid) \($0.owner)" } ?? "nil"
+            if let hold = repairHold(wid: targetWid, wasShown: wasShown, blocker: actual.first?.wid) {
+                Diagnostics.log("FOCUSHOLD", "\(hold.rawValue): #\(targetWid) not raised again \(delayMs)ms after the switch, top=\(top)")
+                return
+            }
             if let blocker = actual.first,
                releaseZOrderEnforcementForNewerForegroundWindow(wid: blocker.wid, pid: blocker.pid, owner: blocker.owner, label: "native-target-retry") {
                 return
@@ -901,7 +909,7 @@ class Windows {
             recentZOrderIntents.append(ZOrderIntent(
                 wid: wid, pid: target.application.pid,
                 timestamp: now, sourceWid: App.lastAltTabFocusSourceWid, window: target,
-                isParallelsInvolved: parInvolved, preZRanking: preZ))
+                isParallelsInvolved: parInvolved, wasShown: isOnShownDesktop(wid), preZRanking: preZ))
             guard !(App.appIsBeingUsed && parInvolved) else {
                 Diagnostics.log("ZENFORCE", "defer generic z enforcement during active Parallels panel handoff target=#\(wid)")
                 return
@@ -915,10 +923,63 @@ class Windows {
         let now = CFAbsoluteTimeGetCurrent()
         let parInvolved = isParallelsInvolved(target)
         recentZOrderIntents.removeAll { now - $0.timestamp > 3.0 || $0.wid == wid }
-        recentZOrderIntents.append(ZOrderIntent(wid: wid, pid: target.application.pid, timestamp: now, sourceWid: App.lastAltTabFocusSourceWid, window: target, isParallelsInvolved: parInvolved, preZRanking: preZ))
+        recentZOrderIntents.append(ZOrderIntent(wid: wid, pid: target.application.pid, timestamp: now, sourceWid: App.lastAltTabFocusSourceWid, window: target, isParallelsInvolved: parInvolved, wasShown: isOnShownDesktop(wid), preZRanking: preZ))
         Diagnostics.log("ZENFORCE", "native intent target=#\(wid) preZ=\(preZ.count) parInvolved=\(parInvolved)")
         restoreExpectedZOrderForFocus(targetWid: wid, targetPid: target.application.pid, preZ: preZ)
         startZOrderEnforcement()
+    }
+
+    /// Whether the window's Desktop is shown and stays so. Any thread.
+    private static func isOnShownDesktop(_ wid: CGWindowID) -> Bool {
+        let now = Spaces.shownNow()
+        return !now.sliding && !now.shown.isDisjoint(with: wid.spaces())
+    }
+
+    /// The same as the switch to it found: each look is a few WindowServer calls. Any thread.
+    static func wasOnShownDesktop(_ wid: CGWindowID) -> Bool {
+        guard Thread.isMainThread, let intent = recentZOrderIntents.last(where: { $0.wid == wid }) else { return isOnShownDesktop(wid) }
+        return intent.wasShown
+    }
+
+    /// Why a window AltTab focused is not put in front again now (REL-120); nil: it may be. Any thread.
+    static func repairHold(wid: CGWindowID, wasShown: Bool, blocker: CGWindowID? = nil) -> FocusRepairTestable.Hold? {
+        guard wasShown else { return nil }
+        let now = Spaces.shownNow()
+        return FocusRepairTestable.hold(wasShown: wasShown, sliding: now.sliding, shown: now.shown, target: wid.spaces(), blocker: blocker?.spaces() ?? [])
+    }
+
+    /// Main thread. The same for the current focus target. The user having left its Desktop ends its enforcement.
+    private static func holdRepairOfCurrentTarget(blocker: CGWindowID?) -> Bool {
+        guard let current = recentZOrderIntents.last else { return false }
+        guard let hold = repairHold(wid: current.wid, wasShown: current.wasShown, blocker: blocker) else {
+            if !current.wasShown { recentZOrderIntents[recentZOrderIntents.count - 1].wasShown = isOnShownDesktop(current.wid) }
+            return false
+        }
+        if current.lastHold != hold {
+            recentZOrderIntents[recentZOrderIntents.count - 1].lastHold = hold
+            Diagnostics.log("FOCUSHOLD", "\(hold.rawValue): #\(current.wid) not put in front again, \(Int((CFAbsoluteTimeGetCurrent() - current.timestamp) * 1000))ms after the switch, above it #\(blocker ?? 0)")
+        }
+        if hold == .left { endEnforcementOnDesktopLeft() }
+        return true
+    }
+
+    /// The Desktop changed. A focus target left on the one before is the user's no longer: what is still queued for it
+    /// is dropped, or a busy app carries it out later and takes the user back. One on the Desktop now shown stays.
+    static func releaseZOrderEnforcementForDesktopChange() {
+        guard let current = recentZOrderIntents.last else { return }
+        guard repairHold(wid: current.wid, wasShown: current.wasShown) == .left else {
+            if !current.wasShown { recentZOrderIntents[recentZOrderIntents.count - 1].wasShown = isOnShownDesktop(current.wid) }
+            return
+        }
+        Diagnostics.log("GUARD", "released stale z-order enforcement by Desktop change: target=#\(current.wid) targetPid=\(current.pid) age=\(Int((CFAbsoluteTimeGetCurrent() - current.timestamp) * 1000))ms")
+        OSAtomicIncrement64Barrier(&zOrderFocusGeneration)
+        endEnforcementOnDesktopLeft()
+    }
+
+    private static func endEnforcementOnDesktopLeft() {
+        // It also closes the switcher, which may be open, or be what the Desktop was changed from.
+        if !App.appIsBeingUsed { App.noteDirectFocusOutsideAltTab(nil) }
+        releaseZOrderEnforcement(clearGuard: false)
     }
 
     private static var recentParallelsFocusUntil: CFAbsoluteTime = 0
@@ -1163,6 +1224,10 @@ class Windows {
         for ms in earlyOffsetsMs {
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms)) {
                 guard isCurrentZOrderEnforcementGeneration(myGen) else { return }
+                // The checks past the lifetime are for windows Parallels raises late. A native target was put in
+                // front again up to 6.5 s after the switch, whatever the user had gone on to (REL-120).
+                let now = CFAbsoluteTimeGetCurrent()
+                recentZOrderIntents.removeAll { !$0.isParallelsInvolved && now - $0.timestamp > lifetimeSeconds }
                 guard !recentZOrderIntents.isEmpty else { return }
                 enforceZOrder()
             }
@@ -1233,6 +1298,7 @@ class Windows {
         let pid = intent.pid
         let target = intent.window
         let targetIsPar = target?.application.isParallelsCoherence == true
+        let wasShown = intent.wasShown
         let startedAt = CFAbsoluteTimeGetCurrent()
         let intervalMs = min(max(RuntimeFlags.fastZOrderMonitorIntervalMs, 8), 50)
         let repairThrottleMs = max(intervalMs, RuntimeFlags.fastZOrderRepairThrottleMs)
@@ -1270,6 +1336,7 @@ class Windows {
             }
             guard now - lastRepairAt > repairThrottleSeconds, repairCount < maxRepairs else { return }
             lastRepairAt = now
+            guard repairHold(wid: wid, wasShown: wasShown, blocker: state.topWid) == nil else { return }
             repairCount += 1
             fastRepairTargetZOrder(window: target, wid: wid, pid: pid, targetIsPar: targetIsPar, targetZ: targetZ, topWid: state.topWid, topOwner: state.topOwner, attempt: repairCount)
         }
@@ -1388,6 +1455,7 @@ class Windows {
                 Diagnostics.log("MONITOR", "repair skipped focused sibling/dialog axWid=#\(ax) target=#\(targetWid) failures=\(failures.joined(separator: ","))")
                 return
             }
+            if recentZOrderIntents.last?.wid == targetWid && holdRepairOfCurrentTarget(blocker: state.topWid) { return }
             lastInvariantRepairAt = now
             Diagnostics.log("MONITOR", "repairing invariant \(label) target=#\(targetWid) z\(targetZ) top=#\(state.topWid ?? 0) \(state.topOwner) failures=\(failures.joined(separator: ","))")
             fastRepairTargetZOrder(window: window, wid: targetWid, pid: targetPid, targetIsPar: window.application.isParallelsCoherence, targetZ: targetZ, topWid: state.topWid, topOwner: state.topOwner, attempt: 0)
@@ -1506,12 +1574,15 @@ class Windows {
         }
         let zSummary = topWids.enumerated().map { "z\($0.0)=#\($0.1.0) \($0.1.1)" }.joined(separator: " | ")
         Diagnostics.log("ZENFORCE", "target=\(mostRecent.wid) at z\(targetZPos) [\(zSummary)]")
+        // Asks WindowServer, so only for a target about to be put in front again, or not known to be on a shown Desktop.
+        if (targetZPos > 0 || (targetZPos == 0 && !mostRecent.wasShown)) && holdRepairOfCurrentTarget(blocker: targetZPos > 0 ? z0Wid : nil) { return }
         // ZALIGN: comprehensive per-tick alignment check the user asked for.
         // Captures all three signals (target, z0, AX-focused) live and logs
         // any divergence. Fires on every tick so we can see whether
         // interventions are actually correcting the state.
         logZAlignment(target: mostRecent.wid, z0Wid: z0Wid, z0Label: "\(z0Owner):\(z0Name.prefix(20))")
         diagnoseFrontmostMismatch(targetWid: mostRecent.wid, targetPid: mostRecent.pid, atZ0: targetZPos == 0)
+        guard !recentZOrderIntents.isEmpty else { return } // it may have ended the enforcement
         if targetZPos > 0, let z0Wid,
            releaseZOrderEnforcementForNewerForegroundWindow(wid: z0Wid, pid: z0Pid ?? 0, owner: z0Owner, label: "z-enforce-top") {
             return
@@ -1874,6 +1945,7 @@ class Windows {
 
     private static func reassertFrontmostToTarget(targetWid: CGWindowID, targetPid: pid_t, frontPid: pid_t?, source: String) {
         guard let target = list.first(where: { $0.cgWindowId == targetWid }) else { return }
+        if recentZOrderIntents.last?.wid == targetWid && holdRepairOfCurrentTarget(blocker: nil) { return }
         if target.application.isParallelsCoherence && ParallelsKeyRouting.interceptReassert(target, source: source) { return }
         var psn = ProcessSerialNumber()
         GetProcessForPID(targetPid, &psn)
@@ -1886,8 +1958,11 @@ class Windows {
             _SLPSSetFrontProcessWithOptions(&psn, targetWid, SLPSMode.userGenerated.rawValue)
             Diagnostics.log(source, "restore attempt: SLPS(userGenerated)+AX(pid=\(targetPid), wid=\(targetWid)) — was frontmostPid=\(frontPid?.description ?? "nil")")
         }
+        // Each one is another request in the app's queue, so it must show at the default level.
+        Diagnostics.log("REFRONT", "\(source): #\(targetWid) pid=\(targetPid) put in front again")
         let enqueuedAt = CFAbsoluteTimeGetCurrent()
         let generation = currentZOrderFocusGeneration()
+        let wasShown = wasOnShownDesktop(targetWid)
         BackgroundWork.accessibilityCommandsQueue.addOperation { [weak target] in
             guard let target else { return }
             let queueWaitMs = (CFAbsoluteTimeGetCurrent() - enqueuedAt) * 1000
@@ -1898,6 +1973,10 @@ class Windows {
             let clickAfter = Windows.userClickedDifferentWindowSince(enqueuedAt, targetWid: targetWid)
             if RuntimeFlags.staleAxReassertGuardEnabled, let reason = staleReassertReason(generation: generation, clickAfter: clickAfter) {
                 Diagnostics.log(source, String(format: "queued AX reassert SKIPPED wid=%u queueWait=%.0fms reason=%@", targetWid, queueWaitMs, reason))
+                return
+            }
+            if let hold = repairHold(wid: targetWid, wasShown: wasShown) {
+                Diagnostics.log("FOCUSHOLD", "\(hold.rawValue): queued AX reassert of #\(targetWid) dropped after \(Int(queueWaitMs))ms")
                 return
             }
             Diagnostics.log(source, String(format: "queued AX reassert FIRED wid=%u queueWait=%.0fms clickAfterEnqueue=%@", targetWid, queueWaitMs, clickAfter ? "YES" : "no"))

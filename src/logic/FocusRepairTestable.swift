@@ -1,0 +1,39 @@
+import Foundation
+
+/// What AltTab may still do to a window it put in front once the user moves on (REL-120). A request to a busy app is
+/// carried out seconds late, and one for a window on another Desktop takes the user back to that Desktop.
+enum FocusRepairTestable {
+    enum Hold: String {
+        /// The Desktop is changing: both Desktops' windows are on screen, so the target is not the top one, and
+        /// that is no reason to put it in front again.
+        case sliding = "Desktop changing"
+        /// The target's Desktop was shown and no longer is.
+        case left = "Desktop left"
+    }
+
+    /// Why the target is not put in front again now; nil: it may be. `shown` are the Desktops shown (one per display),
+    /// `target` and `blocker` those of the target and of the window above it. A target whose Desktop has not been
+    /// shown since the switch (`wasShown`) is where the user is going: never held.
+    static func hold(wasShown: Bool, sliding: Bool, shown: Set<UInt64>, target: [UInt64], blocker: [UInt64] = []) -> Hold? {
+        guard wasShown, !shown.isEmpty else { return nil }
+        if !target.isEmpty && shown.isDisjoint(with: target) { return .left }
+        if sliding || (!blocker.isEmpty && shown.isDisjoint(with: blocker)) { return .sliding }
+        return nil
+    }
+
+    /// The suspects to raise now: only those on a Desktop shown. The others wait until theirs is.
+    static func raisable(_ suspects: [(wid: UInt32, spaces: [UInt64])], sliding: Bool, shown: Set<UInt64>) -> [UInt32] {
+        guard !sliding else { return [] }
+        return suspects.filter { !shown.isDisjoint(with: $0.spaces) }.map { $0.wid }
+    }
+
+    /// Whether an app draws its pages with Chromium: a browser, one of its web apps, Electron or CEF. Only there does
+    /// a window left with a stale key bit break anything (⌘C and the like; KeyWindowSuspects).
+    static func usesChromium(bundleId: String?, frameworks: [String]) -> Bool {
+        if let bundleId, chromiumBrowsers.contains(where: { bundleId == $0 || bundleId.hasPrefix($0 + ".") }) { return true }
+        return frameworks.contains { $0.hasSuffix(" Framework.framework") }
+    }
+
+    private static let chromiumBrowsers = ["com.google.Chrome", "com.microsoft.edgemac", "com.brave.Browser", "com.vivaldi.Vivaldi",
+                                           "com.operasoftware.Opera", "company.thebrowser.Browser", "org.chromium.Chromium"]
+}

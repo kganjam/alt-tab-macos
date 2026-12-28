@@ -1032,6 +1032,7 @@ class Window {
         let generation = Windows.currentZOrderFocusGeneration()
         let timeout = nativeMultiWindowAxTimeout()
         let enqueuedAt = CFAbsoluteTimeGetCurrent()
+        let wasShown = Windows.wasOnShownDesktop(targetWid)
         BackgroundWork.accessibilityCommandsQueue.addOperation {
             let startedAt = CFAbsoluteTimeGetCurrent()
             let queueWaitMs = (startedAt - enqueuedAt) * 1000
@@ -1044,6 +1045,11 @@ class Window {
             // yank focus back to the alt-tab target the user already left.
             if Windows.userClickedDifferentWindowSince(enqueuedAt, targetWid: targetWid) {
                 Diagnostics.log("AXRAISE", String(format: "wid=%u SKIPPED user-clicked-different-window-after-enqueue clickWid=%u queueWait=%.1fms async=true", targetWid, Windows.lastMouseClickWid, queueWaitMs))
+                return
+            }
+            // The same for the user having gone to another Desktop, or being on the way there (REL-120).
+            if let hold = Windows.repairHold(wid: targetWid, wasShown: wasShown) {
+                Diagnostics.log("FOCUSHOLD", "\(hold.rawValue): queued AXRaise of #\(targetWid) dropped after \(Int(queueWaitMs))ms")
                 return
             }
             let axTarget = target
