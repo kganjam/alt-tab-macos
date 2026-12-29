@@ -367,6 +367,7 @@ class App: AppCenterApplication {
     private static var parHideVisualReassertAt: CFAbsoluteTime = 0
     private struct ParGuestForegroundState {
         var targetTitle: String
+        var targetWid: CGWindowID?
         var readySince: CFAbsoluteTime?
         var lastProbeAt: CFAbsoluteTime = 0
         var probeInFlight = false
@@ -1037,11 +1038,11 @@ class App: AppCenterApplication {
         }
     }
 
-    private static func prepareParGuestForegroundReadiness(token: Int, targetIsPar: Bool, targetTitle: String?) {
+    private static func prepareParGuestForegroundReadiness(token: Int, targetIsPar: Bool, targetWid: CGWindowID?, targetTitle: String?) {
         parGuestForegroundStates.removeAll()
         guard RuntimeFlags.parGuestForegroundReadinessEnabled, targetIsPar, Winside.isEnabled,
               let targetTitle, !targetTitle.isEmpty else { return }
-        parGuestForegroundStates[token] = ParGuestForegroundState(targetTitle: targetTitle)
+        parGuestForegroundStates[token] = ParGuestForegroundState(targetTitle: targetTitle, targetWid: targetWid)
     }
 
     private static func updateParGuestForegroundReadiness(token: Int, now: CFAbsoluteTime) {
@@ -1060,7 +1061,7 @@ class App: AppCenterApplication {
                     current.lastHwnd = foreground.0
                     current.lastPid = foreground.1
                     current.lastTitle = foreground.2
-                    if Winside.foregroundTitle(foreground.2, matchesTargetTitle: targetTitle) {
+                    if Winside.foregroundTitle(foreground.2, matchesTargetTitle: targetTitle), GuestWindows.canBe(current.targetWid, foreground.0) {
                         current.readySince = current.readySince ?? CFAbsoluteTimeGetCurrent()
                     } else {
                         current.readySince = nil
@@ -1091,7 +1092,7 @@ class App: AppCenterApplication {
         let attempt = state.setAttempts
         let title = state.targetTitle
         parGuestForegroundStates[token] = state
-        Winside.setForegroundForTitleMeasuredAsync(title, label: "readiness-retry wid=\(targetWid ?? 0) attempt=\(attempt)", shouldProceed: {
+        Winside.setForegroundForTitleMeasuredAsync(title, target: GuestWindows.lastTarget(targetWid), label: "readiness-retry wid=\(targetWid ?? 0) attempt=\(attempt)", shouldProceed: {
             token == parHideToken
         }) { result in
             guard var current = parGuestForegroundStates[token] else { return }
@@ -1107,7 +1108,7 @@ class App: AppCenterApplication {
         parHideVisualReassertedToken = token
         parHideVisualReassertCount = 0
         parHideVisualReassertAt = 0
-        prepareParGuestForegroundReadiness(token: token, targetIsPar: targetIsPar, targetTitle: targetTitle)
+        prepareParGuestForegroundReadiness(token: token, targetIsPar: targetIsPar, targetWid: targetWid, targetTitle: targetTitle)
         let minDelayMs = parHideUiDelayMs(sourceIsPar: sourceIsPar, targetIsPar: targetIsPar)
         let maxDelayMs = max(minDelayMs, RuntimeFlags.parHideMaxDelayMs)
         let hardMaxDelayMs = targetIsPar && RuntimeFlags.zOrderFixesEnabled ? max(maxDelayMs, RuntimeFlags.parTargetHardMaxDelayMs) : maxDelayMs

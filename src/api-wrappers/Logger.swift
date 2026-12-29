@@ -2213,7 +2213,53 @@ class Winside {
         return ForegroundResult(ok: parsed.0, hwnd: parsed.1, reason: parsed.2, elapsedMs: (CFAbsoluteTimeGetCurrent() - queuedAt) * 1000, listMs: 0, setMs: setMs)
     }
 
-    static func setForegroundForTitleMeasuredAsync(_ title: String, label: String = "", shouldProceed: @escaping () -> Bool = { true }, completion: @escaping (ForegroundResult) -> Void = { _ in }) {
+    /// For a title several windows have: names the target's by its HWND. LIST and SET take about as long as SETTITLE64,
+    /// which goes through the same windows (a list: 22 ms, 36 ms at p90, 2026-12-28). If the list is late, the HWND known
+    /// from before is taken as it is; with none, nil: the title is better than nothing, which leaves the keyboard in the
+    /// old window (REL-110).
+    private static func setForegroundAmongEqualTitles(_ target: GuestWindows.Target, label: String, queuedAt: CFAbsoluteTime, shouldProceed: @escaping () -> Bool) -> ForegroundResult? {
+        func elapsedMs(_ since: CFAbsoluteTime) -> Double { (CFAbsoluteTimeGetCurrent() - since) * 1000 }
+        func timeoutMs(_ most: Int) -> Int { max(50, min(RuntimeFlags.parGuestPrefocusMaxAgeMs - Int(elapsedMs(queuedAt)), most)) }
+        let listStartedAt = CFAbsoluteTimeGetCurrent()
+        let guest = request("LIST", timeoutMs: timeoutMs(100)).map(GuestWindowsTestable.parse)
+        let listMs = elapsedMs(listStartedAt)
+        let picked: (hwnd: Int, how: String)?
+        if let guest {
+            let pairs = GuestWindowsTestable.pairs(target.windows, guest, known: target.known)
+            let pick = GuestWindowsTestable.pick(target.wid, target.windows, guest, pairs)
+            picked = pick.map { ($0.hwnd, $0.isCertain ? "same-title" : "same-title-by-use") }
+            DispatchQueue.main.async {
+                GuestWindows.learn(pairs)
+                pick.map { GuestWindows.picked(target.wid, $0.hwnd) }
+            }
+        } else {
+            picked = target.known[target.wid].map { ($0, "same-title-no-list") }
+        }
+        guard let picked else {
+            Diagnostics.log("WINSIDE", "SET \(label): \(guest == nil ? "no list" : "no window of this title") after \(Int(listMs))ms, asking by title")
+            return nil
+        }
+        guard shouldProceed() else {
+            return ForegroundResult(ok: false, hwnd: picked.hwnd, reason: "stale-after-list", elapsedMs: elapsedMs(queuedAt), listMs: listMs, setMs: 0)
+        }
+        let setStartedAt = CFAbsoluteTimeGetCurrent()
+        let resp = request("SET \(picked.hwnd)", timeoutMs: timeoutMs(350))
+        if resp == nil { ensureRunningAsync(reason: "SET no response") }
+        Diagnostics.log("WINSIDE", "SET \(label) hwnd=\(picked.hwnd) \(picked.how): \(resp ?? "no response")")
+        return ForegroundResult(ok: resp?.hasPrefix("OK 1") ?? false, hwnd: picked.hwnd, reason: "\(picked.how) \(resp ?? "set-no-response")", elapsedMs: elapsedMs(queuedAt), listMs: listMs, setMs: elapsedMs(setStartedAt))
+    }
+
+    /// The guest's windows, the front one first. Not called if the helper does not answer.
+    static func listWindowsAsync(callback: @escaping ([GuestWindowsTestable.GuestWindow]) -> Void) {
+        guard isEnabled else { return }
+        queue.async {
+            guard let reply = request("LIST", timeoutMs: 1000) else { return }
+            let windows = GuestWindowsTestable.parse(reply)
+            DispatchQueue.main.async { callback(windows) }
+        }
+    }
+
+    static func setForegroundForTitleMeasuredAsync(_ title: String, target: GuestWindows.Target? = nil, label: String = "", shouldProceed: @escaping () -> Bool = { true }, completion: @escaping (ForegroundResult) -> Void = { _ in }) {
         let queuedAt = CFAbsoluteTimeGetCurrent()
         guard isEnabled else {
             DispatchQueue.main.async { completion(ForegroundResult(ok: false, hwnd: nil, reason: "disabled", elapsedMs: 0, listMs: 0, setMs: 0)) }
@@ -2230,6 +2276,10 @@ class Winside {
             guard shouldProceed() else {
                 Diagnostics.log("WINSIDE", "SET \(label): skipped stale request after queue=\(String(format: "%.1f", queueMs))ms for title='\(needle.prefix(40))'")
                 DispatchQueue.main.async { completion(ForegroundResult(ok: false, hwnd: nil, reason: "stale-before-set queue=\(Int(queueMs))ms", elapsedMs: queueMs, listMs: 0, setMs: 0)) }
+                return
+            }
+            if let target, target.isTitleShared, let result = setForegroundAmongEqualTitles(target, label: label, queuedAt: queuedAt, shouldProceed: shouldProceed) {
+                DispatchQueue.main.async { completion(result) }
                 return
             }
             if let result = setForegroundForTitleInGuest(needle, label: label, queuedAt: queuedAt, shouldProceed: shouldProceed) {

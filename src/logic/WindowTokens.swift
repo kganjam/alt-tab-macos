@@ -142,7 +142,7 @@ enum UnlistedWindows {
     }
 
     /// Those of them WindowServer still has; nil if it does not say.
-    fileprivate static func descriptions(_ ids: [CGWindowID]) -> [[CFString: Any]]? {
+    static func descriptions(_ ids: [CGWindowID]) -> [[CFString: Any]]? {
         guard !ids.isEmpty else { return [] }
         var values = ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }
         return values.withUnsafeMutableBufferPointer { CFArrayCreate(nil, $0.baseAddress, ids.count, nil) }

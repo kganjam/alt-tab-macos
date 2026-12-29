@@ -1394,7 +1394,7 @@ class Window {
         let generation = Windows.currentZOrderFocusGeneration()
         let preZ = Windows.zOrderSnapshotForFocus()
         Windows.armAltTabFocusGuard(for: self, preZOverride: preZ)
-        let guestPrefocusQueued = queueGuestPrefocus(generation: generation, targetWid: targetWid, label: "prefocus wid=\(targetWid)")
+        let guestPrefocusQueued = queueGuestPrefocus(GuestWindows.target(self), generation: generation, targetWid: targetWid, label: "prefocus wid=\(targetWid)")
         if guestPrefocusQueued {
             usleep(useconds_t(max(0, min(RuntimeFlags.parGuestPrefocusHostDelayMs, 100)) * 1000))
         }
@@ -1439,15 +1439,16 @@ class Window {
     }
 
     @discardableResult
-    private func queueGuestPrefocus(generation: Int64, targetWid: CGWindowID, label: String) -> Bool {
+    private func queueGuestPrefocus(_ guestTarget: GuestWindows.Target?, generation: Int64, targetWid: CGWindowID, label: String) -> Bool {
         guard RuntimeFlags.parGuestPrefocusEnabled, Winside.isEnabled, let title else { return false }
         let queuedAt = CFAbsoluteTimeGetCurrent()
         Diagnostics.markSwitchPhase("guestPrefocusQueued", extra: "wid=\(targetWid)")
-        Winside.setForegroundForTitleMeasuredAsync(title, label: label, shouldProceed: {
+        Winside.setForegroundForTitleMeasuredAsync(title, target: guestTarget, label: label, shouldProceed: {
             Windows.isCurrentZOrderFocusGeneration(generation) && (CFAbsoluteTimeGetCurrent() - queuedAt) * 1000 <= Double(RuntimeFlags.parGuestPrefocusMaxAgeMs)
         }) { result in
             let hwnd = result.hwnd.map(String.init) ?? "nil"
             Diagnostics.log("FOCUS", String(format: "guestPrefocusDone wid=%u ok=%@ hwnd=%@ total=%.1fms list=%.1fms set=%.1fms sinceQueue=%.1fms reason=%@", targetWid, result.ok ? "true" : "false", hwnd, result.elapsedMs, result.listMs, result.setMs, (CFAbsoluteTimeGetCurrent() - queuedAt) * 1000, result.reason))
+            guestTarget.map(GuestWindows.learnLater)
         }
         return true
     }
@@ -1629,6 +1630,7 @@ class Window {
     private func focusParallelsCoherenceWindowSameProcess() {
         Diagnostics.log("FOCUS", "enter focusParallelsCoherenceWindowSameProcess target=\(debugId ?? "?")")
         let generation = Windows.currentZOrderFocusGeneration()
+        let guestTarget = GuestWindows.target(self)
         manuallyUpdateFocusOrderForParallelsTransition()
         let targetWid = cgWindowId
         // kAXFrontmost setter: same rationale as in atomicallyPinAndActivate.
@@ -1642,7 +1644,7 @@ class Window {
             Diagnostics.log("FRONTMOSTSET", "sameProcess kAXFrontmost=true pid=\(application.pid) wid=\(targetWid ?? 0) → \(err == .success ? "OK" : "err=\(err.rawValue)")")
         }
         if let targetWid {
-            _ = queueGuestPrefocus(generation: generation, targetWid: targetWid, label: "sameProcess wid=\(targetWid)")
+            _ = queueGuestPrefocus(guestTarget, generation: generation, targetWid: targetWid, label: "sameProcess wid=\(targetWid)")
         }
         BackgroundWork.accessibilityCommandsQueue.addOperation { [weak self] in
             guard Windows.isCurrentZOrderFocusGeneration(generation) else { return }

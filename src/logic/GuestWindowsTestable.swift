@@ -1,0 +1,74 @@
+import Cocoa
+
+/// Which window in Windows (HWND) is which Mac window of a Parallels app. All both sides know of a window is its title,
+/// and several can have the same one: a new OneNote window opens on the page of the one it came from.
+enum GuestWindowsTestable {
+    struct MacWindow: Equatable {
+        let wid: CGWindowID
+        let title: String
+    }
+
+    struct GuestWindow: Equatable {
+        let hwnd: Int
+        let pid: Int
+        let title: String
+    }
+
+    /// As it can be compared: Parallels ends titles with NULs, and either side may have invisible characters.
+    static func comparable(_ title: String) -> String {
+        String(String.UnicodeScalarView(title.unicodeScalars.filter { $0 != "\0" && $0.properties.generalCategory != .format }))
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// The helper's reply to LIST: "<hwnd> <pid> <title>" per line, the front window first, then END.
+    static func parse(_ reply: String) -> [GuestWindow] {
+        reply.split(whereSeparator: \.isNewline).compactMap { line in
+            let parts = line.split(separator: " ", maxSplits: 2)
+            guard parts.count == 3, let hwnd = Int(parts[0]), let pid = Int(parts[1]) else { return nil }
+            return GuestWindow(hwnd: hwnd, pid: pid, title: comparable(String(parts[2])))
+        }
+    }
+
+    /// The pairs that are certain. `mac`: all windows of one app. `known`: earlier pairs, which count while both sides
+    /// still have the same title. Then a title only one window on each side is left with.
+    static func pairs(_ mac: [MacWindow], _ guest: [GuestWindow], known: [CGWindowID: Int]) -> [CGWindowID: Int] {
+        let own = ownWindows(mac, guest)
+        var pairs = [CGWindowID: Int]()
+        for window in mac {
+            guard let hwnd = known[window.wid], own.contains(where: { $0.hwnd == hwnd && $0.title == window.title }) else { continue }
+            pairs[window.wid] = hwnd
+        }
+        for title in Set(mac.map(\.title)) {
+            let left = unpaired(title, mac, own, pairs)
+            if left.mac.count == 1, left.guest.count == 1 { pairs[left.mac[0].wid] = left.guest[0].hwnd }
+        }
+        return pairs
+    }
+
+    /// The target's HWND; nil if Windows has no window left with its title. `mac`: most recently used first, as before
+    /// the switch. When only the title is known, the nth used is taken for the nth from the front: Windows orders its
+    /// windows by use as well.
+    static func pick(_ wid: CGWindowID, _ mac: [MacWindow], _ guest: [GuestWindow], _ pairs: [CGWindowID: Int]) -> (hwnd: Int, isCertain: Bool)? {
+        if let hwnd = pairs[wid] { return (hwnd, true) }
+        guard let title = mac.first(where: { $0.wid == wid })?.title else { return nil }
+        let left = unpaired(title, mac, ownWindows(mac, guest), pairs)
+        guard let rank = left.mac.firstIndex(where: { $0.wid == wid }), let last = left.guest.last else { return nil }
+        return (rank < left.guest.count ? left.guest[rank].hwnd : last.hwnd, false)
+    }
+
+    private static func unpaired(_ title: String, _ mac: [MacWindow], _ own: [GuestWindow], _ pairs: [CGWindowID: Int]) -> (mac: [MacWindow], guest: [GuestWindow]) {
+        let taken = Set(pairs.values)
+        return (mac.filter { $0.title == title && pairs[$0.wid] == nil }, own.filter { $0.title == title && !taken.contains($0.hwnd) })
+    }
+
+    /// Those of the app's own process, the one with most of its titles: another program's window can have one of them.
+    /// Those of each such process if it is a draw, so that a title in two of them is not taken for certain.
+    private static func ownWindows(_ mac: [MacWindow], _ guest: [GuestWindow]) -> [GuestWindow] {
+        let titles = Set(mac.map(\.title))
+        let found = guest.reduce(into: [Int: Set<String>]()) { found, window in
+            if titles.contains(window.title) { found[window.pid, default: []].insert(window.title) }
+        }
+        let most = found.values.map(\.count).max()
+        return guest.filter { found[$0.pid]?.count == most }
+    }
+}
