@@ -299,6 +299,7 @@ class CliServer {
             isFullscreen: window.isFullscreen,
             isMinimized: window.isMinimized,
             isOnAllSpaces: window.isOnAllSpaces,
+            isOnVisibleSpace: !Set(window.spaceIds).isDisjoint(with: Spaces.visibleSpaces),
             position: window.position,
             size: window.size,
             hasThumbnail: window.thumbnail != nil,
@@ -360,6 +361,7 @@ class CliServer {
         var isFullscreen: Bool
         var isMinimized: Bool
         var isOnAllSpaces: Bool
+        var isOnVisibleSpace: Bool
         var position: CGPoint?
         var size: CGSize?
         var hasThumbnail: Bool

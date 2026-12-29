@@ -2214,39 +2214,42 @@ class Winside {
     }
 
     /// For a title several windows have: names the target's by its HWND. LIST and SET take about as long as SETTITLE64,
-    /// which goes through the same windows (a list: 22 ms, 36 ms at p90, 2026-12-28). If the list is late, the HWND known
-    /// from before is taken as it is; with none, nil: the title is better than nothing, which leaves the keyboard in the
-    /// old window (REL-110).
+    /// which goes through the same windows (a list: 22 ms, 36 ms at p90, 2026-12-28). nil if it cannot be told in time:
+    /// the title is better than nothing, which leaves the keyboard in the old window (REL-110).
     private static func setForegroundAmongEqualTitles(_ target: GuestWindows.Target, label: String, queuedAt: CFAbsoluteTime, shouldProceed: @escaping () -> Bool) -> ForegroundResult? {
         func elapsedMs(_ since: CFAbsoluteTime) -> Double { (CFAbsoluteTimeGetCurrent() - since) * 1000 }
-        func timeoutMs(_ most: Int) -> Int { max(50, min(RuntimeFlags.parGuestPrefocusMaxAgeMs - Int(elapsedMs(queuedAt)), most)) }
         let listStartedAt = CFAbsoluteTimeGetCurrent()
-        let guest = request("LIST", timeoutMs: timeoutMs(100)).map(GuestWindowsTestable.parse)
+        let picked = target.picked.map { ($0, "same-title-again") } ?? pickAmongEqualTitles(target, ageMs: Int(elapsedMs(queuedAt)))
         let listMs = elapsedMs(listStartedAt)
-        let picked: (hwnd: Int, how: String)?
-        if let guest {
-            let pairs = GuestWindowsTestable.pairs(target.windows, guest, known: target.known)
-            let pick = GuestWindowsTestable.pick(target.wid, target.windows, guest, pairs)
-            picked = pick.map { ($0.hwnd, $0.isCertain ? "same-title" : "same-title-by-use") }
-            DispatchQueue.main.async {
-                GuestWindows.learn(pairs)
-                pick.map { GuestWindows.picked(target.wid, $0.hwnd) }
-            }
-        } else {
-            picked = target.known[target.wid].map { ($0, "same-title-no-list") }
-        }
-        guard let picked else {
-            Diagnostics.log("WINSIDE", "SET \(label): \(guest == nil ? "no list" : "no window of this title") after \(Int(listMs))ms, asking by title")
+        guard let (hwnd, how) = picked else {
+            Diagnostics.log("WINSIDE", "SET \(label): cannot tell which of the same title after \(Int(listMs))ms, asking by title")
             return nil
         }
         guard shouldProceed() else {
-            return ForegroundResult(ok: false, hwnd: picked.hwnd, reason: "stale-after-list", elapsedMs: elapsedMs(queuedAt), listMs: listMs, setMs: 0)
+            return ForegroundResult(ok: false, hwnd: hwnd, reason: "stale-after-list", elapsedMs: elapsedMs(queuedAt), listMs: listMs, setMs: 0)
         }
         let setStartedAt = CFAbsoluteTimeGetCurrent()
-        let resp = request("SET \(picked.hwnd)", timeoutMs: timeoutMs(350))
+        let resp = request("SET \(hwnd)", timeoutMs: max(50, min(RuntimeFlags.parGuestPrefocusMaxAgeMs - Int(elapsedMs(queuedAt)), 350)))
         if resp == nil { ensureRunningAsync(reason: "SET no response") }
-        Diagnostics.log("WINSIDE", "SET \(label) hwnd=\(picked.hwnd) \(picked.how): \(resp ?? "no response")")
-        return ForegroundResult(ok: resp?.hasPrefix("OK 1") ?? false, hwnd: picked.hwnd, reason: "\(picked.how) \(resp ?? "set-no-response")", elapsedMs: elapsedMs(queuedAt), listMs: listMs, setMs: elapsedMs(setStartedAt))
+        Diagnostics.log("WINSIDE", "SET \(label) hwnd=\(hwnd) \(how): \(resp ?? "no response")")
+        return ForegroundResult(ok: resp?.hasPrefix("OK 1") ?? false, hwnd: hwnd, reason: "\(how) \(resp ?? "set-no-response")", elapsedMs: elapsedMs(queuedAt), listMs: listMs, setMs: elapsedMs(setStartedAt))
+    }
+
+    /// Leaves 60 ms to ask for the window. If the list is late, the HWND known from before is taken as it is.
+    private static func pickAmongEqualTitles(_ target: GuestWindows.Target, ageMs: Int) -> (Int, String)? {
+        let timeoutMs = min(100, RuntimeFlags.parGuestPrefocusMaxAgeMs - ageMs - 60)
+        // later, the Mac side of the switch may have changed the order in Windows
+        let byUse = !target.isRetry && !target.isRestored && ageMs <= RuntimeFlags.parGuestPrefocusHostDelayMs
+        var pick: (Int, String)?
+        if timeoutMs >= 30, let guest = request("LIST", timeoutMs: timeoutMs).map(GuestWindowsTestable.parse) {
+            let pairs = GuestWindowsTestable.pairs(target.windows, guest, known: target.known)
+            pick = GuestWindowsTestable.pick(target.wid, target.windows, guest, pairs, byUse: byUse).map { ($0.hwnd, $0.isCertain ? "same-title" : "same-title-by-use") }
+            DispatchQueue.main.async { GuestWindows.learn(pairs, target.windows, guest) }
+        } else {
+            pick = target.known[target.wid].map { ($0, "same-title-no-list") }
+        }
+        if let pick { DispatchQueue.main.async { GuestWindows.picked(target.wid, pick.0) } }
+        return pick
     }
 
     /// The guest's windows, the front one first. Not called if the helper does not answer.

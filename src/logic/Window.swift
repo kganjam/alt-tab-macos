@@ -424,6 +424,7 @@ class Window {
         Diagnostics.log("MINIMIZE", "deminimizeBeforeFocus wid=\(cgWindowId ?? 0) err=\(err.rawValue)")
         if err == .success {
             isMinimized = false
+            GuestWindows.willFocusRestored(cgWindowId)
             Windows.requestZOrderReview(reason: "focus-deminiaturized", wid: cgWindowId ?? 0, invalidate: cgWindowId != nil, fullDelayMs: 200)
         }
     }

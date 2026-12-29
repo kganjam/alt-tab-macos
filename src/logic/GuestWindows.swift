@@ -9,9 +9,14 @@ enum GuestWindows {
         let wid: CGWindowID
         /// The windows of its app, most recently used first.
         let windows: [GuestWindowsTestable.MacWindow]
-        var known: [CGWindowID: Int]
-        /// Another Parallels window, of any app, has its title.
+        let known: [CGWindowID: Int]
+        /// Another Parallels window, of any app, has its title. The helper compares without case.
         let isTitleShared: Bool
+        /// Was minimized until now: it can already be in front in Windows, whatever the order of use.
+        let isRestored: Bool
+        /// Taken for it at the first attempt, certain or not. The switch has changed the order in Windows since.
+        var picked: Int?
+        var isRetry = false
     }
 
     private static let defaultsKey = "guestWindows"
@@ -21,58 +26,66 @@ enum GuestWindows {
         .reduce(into: [:]) { known, pair in CGWindowID(pair.key).map { known[$0] = pair.value } }
     private static var lastTarget: Target?
     private static var lastListedAt = CFAbsoluteTime(0)
+    private static var restored: CGWindowID?
 
     /// Ask before the switch changes the order of use. Also gives the Parallels windows their title of now, by which the
     /// helper is asked.
     static func target(_ window: Window) -> Target? {
         guard let wid = window.cgWindowId, window.application.isParallelsCoherence else { return nil }
         refreshTitles()
-        let title = GuestWindowsTestable.comparable(window.title ?? "")
+        let title = GuestWindowsTestable.comparable(window.title ?? "").lowercased()
         let target = Target(wid: wid, windows: macWindows(window.application.pid), known: known, isTitleShared: Windows.list.contains {
-            $0 !== window && $0.cgWindowId != nil && $0.application.isParallelsCoherence && GuestWindowsTestable.comparable($0.title ?? "") == title
-        })
+            $0 !== window && $0.cgWindowId != nil && $0.application.isParallelsCoherence && GuestWindowsTestable.comparable($0.title ?? "").lowercased() == title
+        }, isRestored: restored == wid)
+        restored = nil
         lastTarget = target
         return target
     }
 
-    /// For another attempt at the same switch: the order of use from before it, and the window taken then.
-    static func lastTarget(_ wid: CGWindowID?) -> Target? {
-        lastTarget?.wid == wid ? lastTarget : nil
+    /// Before `target`.
+    static func willFocusRestored(_ wid: CGWindowID?) {
+        restored = wid
     }
 
-    /// Whether the window in front in Windows can be this one, if the title says so.
+    /// For another attempt at the same switch.
+    static func lastTarget(_ wid: CGWindowID?) -> Target? {
+        guard var target = lastTarget, target.wid == wid else { return nil }
+        target.isRetry = true
+        return target
+    }
+
+    /// Whether the window in front in Windows can be this one, if the title says so. Only a certain pair says no: when
+    /// a guess was wrong, the right one coming to the front must not be undone.
     static func canBe(_ wid: CGWindowID?, _ hwnd: Int) -> Bool {
-        guard let wid, let target = lastTarget(wid), target.isTitleShared, let own = target.known[wid] else { return true }
+        guard let wid, let target = lastTarget, target.wid == wid, target.isTitleShared, let own = known[wid] else { return true }
         return own == hwnd
     }
 
-    /// The window taken for the target, certain or not: this switch stays with it.
     static func picked(_ wid: CGWindowID, _ hwnd: Int) {
         guard lastTarget?.wid == wid else { return }
-        lastTarget?.known[wid] = hwnd
+        lastTarget?.picked = hwnd
     }
 
-    static func learn(_ pairs: [CGWindowID: Int]) {
-        let hwnds = Set(pairs.values), wids = Set(Windows.list.compactMap(\.cgWindowId))
-        let updated = known.filter { wids.contains($0.key) && !hwnds.contains($0.value) }.merging(pairs) { _, new in new }
+    static func learn(_ pairs: [CGWindowID: Int], _ mac: [GuestWindowsTestable.MacWindow], _ guest: [GuestWindowsTestable.GuestWindow]) {
+        // not by AltTab's list, which lacks windows for a while after a restart
+        let existing = UnlistedWindows.descriptions(Array(known.keys)).map { Set($0.compactMap { $0[kCGWindowNumber] as? CGWindowID }) }
+        let updated = GuestWindowsTestable.updated(known, pairs, mac, guest, existing: existing)
         guard updated != known else { return }
         known = updated
         UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: updated.map { ("\($0.key)", $0.value) }), forKey: defaultsKey)
     }
 
-    /// Pairs the app's windows while their titles still tell them apart. Once the switch is over: the helper does one
-    /// thing at a time.
+    /// Pairs the app's windows while their titles still tell them apart, and puts right a pair that was wrong. Once the
+    /// switch is over: the helper does one thing at a time.
     static func learnLater(_ target: Target) {
-        let titles = Dictionary(grouping: target.windows, by: \.title)
-        guard target.windows.count > 1, titles.values.contains(where: { $0.count == 1 && known[$0[0].wid] == nil }),
-              CFAbsoluteTimeGetCurrent() - lastListedAt > 10,
+        guard target.windows.count > 1, CFAbsoluteTimeGetCurrent() - lastListedAt > 10,
               let pid = Windows.list.first(where: { $0.cgWindowId == target.wid })?.application.pid else { return }
         lastListedAt = CFAbsoluteTimeGetCurrent()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             Winside.listWindowsAsync { guest in
                 refreshTitles()
                 let mac = macWindows(pid), pairs = GuestWindowsTestable.pairs(mac, guest, known: known)
-                learn(pairs)
+                learn(pairs, mac, guest)
                 Diagnostics.log("WINSIDE", "guest windows of pid=\(pid): \(pairs.count) of \(mac.count) paired")
             }
         }

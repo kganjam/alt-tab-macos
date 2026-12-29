@@ -45,15 +45,27 @@ enum GuestWindowsTestable {
         return pairs
     }
 
-    /// The target's HWND; nil if Windows has no window left with its title. `mac`: most recently used first, as before
-    /// the switch. When only the title is known, the nth used is taken for the nth from the front: Windows orders its
-    /// windows by use as well.
-    static func pick(_ wid: CGWindowID, _ mac: [MacWindow], _ guest: [GuestWindow], _ pairs: [CGWindowID: Int]) -> (hwnd: Int, isCertain: Bool)? {
+    /// The target's HWND; nil if it cannot be told, and the helper is better asked by title. `mac`: most recently used
+    /// first, as before the switch. `byUse`: `guest` is from before the switch as well. Windows orders its windows by use
+    /// too, so if the pairs are in the same order on both sides, the nth used of those left is the nth from the front.
+    /// They are not where windows were never used since they opened (Outlook, 2026-12-28: 329 of 465 the other way round).
+    static func pick(_ wid: CGWindowID, _ mac: [MacWindow], _ guest: [GuestWindow], _ pairs: [CGWindowID: Int], byUse: Bool) -> (hwnd: Int, isCertain: Bool)? {
         if let hwnd = pairs[wid] { return (hwnd, true) }
-        guard let title = mac.first(where: { $0.wid == wid })?.title else { return nil }
+        guard byUse, let title = mac.first(where: { $0.wid == wid })?.title else { return nil }
+        let places = mac.compactMap { window in pairs[window.wid].flatMap { hwnd in guest.firstIndex { $0.hwnd == hwnd } } }
         let left = unpaired(title, mac, ownWindows(mac, guest), pairs)
-        guard let rank = left.mac.firstIndex(where: { $0.wid == wid }), let last = left.guest.last else { return nil }
-        return (rank < left.guest.count ? left.guest[rank].hwnd : last.hwnd, false)
+        guard places == places.sorted(), left.mac.count == left.guest.count,
+              let rank = left.mac.firstIndex(where: { $0.wid == wid }) else { return nil }
+        return (left.guest[rank].hwnd, false)
+    }
+
+    /// What is known after a list. A pair ends with either of its windows, or when its HWND turns out to be another's.
+    /// `existing`: those of the known ids WindowServer still has; nil if it did not say.
+    static func updated(_ known: [CGWindowID: Int], _ pairs: [CGWindowID: Int], _ mac: [MacWindow], _ guest: [GuestWindow], existing: Set<CGWindowID>?) -> [CGWindowID: Int] {
+        let taken = Set(pairs.values), listed = Set(guest.map(\.hwnd)), own = Set(mac.map(\.wid))
+        return known.filter { wid, hwnd in
+            existing?.contains(wid) ?? true && !taken.contains(hwnd) && (listed.contains(hwnd) || !own.contains(wid))
+        }.merging(pairs) { _, new in new }
     }
 
     private static func unpaired(_ title: String, _ mac: [MacWindow], _ own: [GuestWindow], _ pairs: [CGWindowID: Int]) -> (mac: [MacWindow], guest: [GuestWindow]) {
