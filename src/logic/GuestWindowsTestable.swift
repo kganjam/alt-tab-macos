@@ -21,6 +21,15 @@ enum GuestWindowsTestable {
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
+    /// The helper's reply to LIST ends with END as a line of its own. In bytes: the lines end with CRLF, which is one
+    /// Character in Swift, so that a String with it does not contain "\nEND" (no list ever came through, 2026-12-28).
+    static func isWholeList(_ reply: Data) -> Bool {
+        ["END\n", "END\r\n"].contains { end in
+            let end = Data(end.utf8)
+            return reply == end || reply.suffix(end.count + 1) == Data([0x0A]) + end
+        }
+    }
+
     /// The helper's reply to LIST: "<hwnd> <pid> <title>" per line, the front window first, then END.
     static func parse(_ reply: String) -> [GuestWindow] {
         reply.split(whereSeparator: \.isNewline).compactMap { line in

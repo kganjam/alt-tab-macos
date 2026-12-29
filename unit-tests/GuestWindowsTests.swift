@@ -22,6 +22,16 @@ final class GuestWindowsTests: XCTestCase {
                        [guest(140994, "20261228 - OneNote"), guest(60, "END of day", pid: 5568)])
     }
 
+    func testAListIsWholeOnlyWithItsLastLine() throws {
+        func isWhole(_ reply: String) -> Bool { GuestWindowsTestable.isWholeList(Data(reply.utf8)) }
+        XCTAssertTrue(isWhole("140994 2940 20261228 - OneNote\r\nEND\r\n")) // as the helper sends it
+        XCTAssertTrue(isWhole("140994 2940 20261228 - OneNote\nEND\n"))
+        XCTAssertTrue(isWhole("END\r\n"))
+        XCTAssertFalse(isWhole("140994 2940 WEEKEND\r\n"))
+        XCTAssertFalse(isWhole("140994 2940 20261228 - OneNote\r\nEND"))
+        XCTAssertFalse(isWhole(""))
+    }
+
     func testAnEarlierPairDecidesWhateverIsInFront() throws {
         let mac = [mac(1, "Page"), mac(2, "Page")], guest = [guest(10, "Page"), guest(20, "Page")]
         let result = pick(1, mac, guest, known: [1: 20])

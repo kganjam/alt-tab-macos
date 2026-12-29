@@ -1727,7 +1727,11 @@ class Winside {
         var buf = [UInt8](repeating: 0, count: 4096)
         var accumulated = Data()
         while !replyIsComplete(accumulated, multiline: multiline) {
-            guard CFAbsoluteTimeGetCurrent() < deadline, accumulated.count <= 1_000_000 else { return nil }
+            let leftMs = Int((deadline - CFAbsoluteTimeGetCurrent()) * 1000)
+            guard leftMs > 0, accumulated.count <= 1_000_000 else { return nil }
+            // what is left, not the whole time again after each part of a reply
+            var tv = timeval(tv_sec: leftMs / 1000, tv_usec: Int32((leftMs % 1000) * 1000))
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
             let n = recv(fd, &buf, buf.count, 0)
             guard n > 0 else { return nil }
             accumulated.append(contentsOf: buf[0..<n])
@@ -1736,13 +1740,9 @@ class Winside {
             .trimmingCharacters(in: CharacterSet(charactersIn: "\r\n \u{FEFF}"))
     }
 
-    /// Single-line replies end at the first newline. LIST ends with "END" as a
-    /// COMPLETE line (the helper's WriteLine emits CRLF), so a window title
-    /// containing "END" can't end the reply early.
+    /// Single-line replies end at the first newline.
     private static func replyIsComplete(_ data: Data, multiline: Bool) -> Bool {
-        guard multiline else { return data.contains(0x0A) }
-        guard let s = String(data: data, encoding: .utf8) else { return false }
-        return s.contains("\nEND\n") || s.contains("\nEND\r\n") || s.hasPrefix("END\n") || s.hasPrefix("END\r\n")
+        multiline ? GuestWindowsTestable.isWholeList(data) : data.contains(0x0A)
     }
 
     /// Command with failure accounting. Caller must be on `queue`.
