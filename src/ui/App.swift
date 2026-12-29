@@ -1302,7 +1302,6 @@ class App: AppCenterApplication {
         guard appIsBeingUsed else { return }
         Windows.voiceOverWindow() // at this point TileViews are assigned to the window, and ready
         guard appIsBeingUsed else { return }
-        TilesView.refreshTilesThatCame()
         Windows.previewSelectedWindowIfNeeded()
         guard appIsBeingUsed else { return }
         Applications.refreshBadgesAsync()
@@ -1502,6 +1501,7 @@ class App: AppCenterApplication {
         }
         KeyRepeatTimer.startRepeatingKeyNextWindow()
         let beforeThumbnailsAt = CFAbsoluteTimeGetCurrent()
+        ScreenCaptureGuard.shared.beginOpening()
         TilesView.refreshVisibleThumbnailsIfNeeded("show", force: true)
         TilesView.startVisibleThumbnailRefreshTimer()
         let builtAt = CFAbsoluteTimeGetCurrent()

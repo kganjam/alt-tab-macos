@@ -4,94 +4,144 @@ final class ForeignCaptureBudgetTests: XCTestCase {
     private typealias Candidate = ForeignCaptureBudget.Candidate
     private var budget = ForeignCaptureBudget()
     private var now = 10_000.0
+    /// What the captures let through gave: window id -> when.
+    private var pictures = [UInt32: Double]()
 
-    private func tiles(_ wids: ClosedRange<UInt32>, capturedAgo: Double? = 60, inView: Bool = true) -> [Candidate] {
-        wids.map { Candidate(wid: $0, capturedAt: capturedAgo.map { now - $0 } ?? 0, isInView: inView) }
+    override func setUp() {
+        budget = ForeignCaptureBudget()
+        now = 10_000
+        pictures = [:]
+        budget.begin(now: now)
     }
 
-    private func admit(_ candidates: [Candidate], selected: UInt32? = nil, isUnderPressure: Bool = false) -> [UInt32] {
-        budget.admit(candidates, selected: selected, isUnderPressure: isUnderPressure, now: now)
+    private func age(_ wids: ClosedRange<UInt32>, _ seconds: Double) {
+        wids.forEach { pictures[$0] = now - seconds }
     }
 
-    func testEveryTileInViewIsCapturedOnOpen() throws {
-        XCTAssertEqual(Set(admit(tiles(1...16), selected: 2)), Set(1...16))
+    /// One request for these tiles; `yields`: whether the captures arrive.
+    @discardableResult
+    private func ask(_ wids: ClosedRange<UInt32>, selected: UInt32? = nil, atMost: Int = .max, yields: Bool = true) -> [UInt32] {
+        let admitted = budget.admit(wids.map { Candidate(wid: $0, capturedAt: pictures[$0] ?? 0) }, selected: selected, atMost: atMost, now: now)
+        if yields { admitted.forEach { pictures[$0] = now + 0.05 } }
+        return admitted
+    }
+
+    private func reopen(after seconds: Double) {
+        now += seconds
+        budget.begin(now: now)
+    }
+
+    /// The switcher stays open: a request every half second.
+    @discardableResult
+    private func stayOpen(_ wids: ClosedRange<UInt32>, for seconds: Double, selected: UInt32? = nil, atMost: Int = .max) -> Int {
+        var count = 0
+        for _ in 0..<Int(seconds * 2) {
+            now += 0.5
+            count += ask(wids, selected: selected, atMost: atMost).count
+        }
+        return count
+    }
+
+    func testEveryTileInViewIsCapturedOnOpening() throws {
+        age(1...16, 60)
+        XCTAssertEqual(Set(ask(1...16, selected: 2)), Set(1...16))
     }
 
     func testTheSelectedWindowIsFirst() throws {
-        XCTAssertEqual(admit(tiles(1...16), selected: 9).first, 9)
-    }
-
-    func testTheOtherWindowsGetOnlyWhatIsLeft() throws {
-        XCTAssertEqual(admit(tiles(1...16)).count, 16)
-        XCTAssertEqual(admit(tiles(100...350, inView: false)).count, 16)
-        XCTAssertEqual(admit(tiles(400...650, inView: false)).count, 0)
-    }
-
-    func testTilesInViewComeBeforeOlderOnesOutOfView() throws {
-        let admitted = admit(tiles(100...350, capturedAgo: nil, inView: false) + tiles(1...20))
-        XCTAssertEqual(Set(admitted.prefix(20)), Set(1...20))
-        XCTAssertEqual(admitted.count, 32)
+        XCTAssertEqual(ask(1...16, selected: 9).first, 9)
     }
 
     func testWithoutAPictureFirstThenTheOldest() throws {
+        age(1...1, 10)
+        age(2...2, 900)
+        age(4...4, 100)
         budget.burst = 3
-        let candidates = tiles(1...1, capturedAgo: 10) + tiles(2...2, capturedAgo: 900) + tiles(3...3, capturedAgo: nil) + tiles(4...4, capturedAgo: 100)
-        XCTAssertEqual(admit(candidates), [3, 2, 4])
+        XCTAssertEqual(ask(1...4), [3, 2, 4])
     }
 
-    func testAFreshTileIsLeftAlone() throws {
-        XCTAssertEqual(admit(tiles(1...4, capturedAgo: 3) + tiles(5...6)), [5, 6])
+    func testOncePerOpening() throws {
+        age(1...16, 60)
+        ask(1...16, selected: 2)
+        XCTAssertEqual(stayOpen(1...16, for: 60, selected: 2), 0)
+        reopen(after: 10)
+        XCTAssertEqual(ask(1...16, selected: 2).count, 16)
     }
 
-    /// Opened every second for a minute with 300 windows: 18,000 captures without a budget.
-    func testManyOpensStayWithinTheRate() throws {
-        var capturedAt = [UInt32: Double]()
-        var count = 0
-        for _ in 0..<60 {
-            let candidates = (1...300).map { Candidate(wid: $0, capturedAt: capturedAt[$0] ?? 0, isInView: $0 <= 16) }
-            let admitted = admit(candidates, selected: 2)
-            admitted.forEach { capturedAt[$0] = now }
-            count += admitted.count
-            now += 1
+    func testAPictureOfAMomentAgoIsNewEnough() throws {
+        age(1...4, 3)
+        age(5...6, 60)
+        XCTAssertEqual(Set(ask(1...6)), [5, 6])
+    }
+
+    func testMoreTilesThanTheBudgetAreAllCapturedInTheEnd() throws {
+        age(1...60, 600)
+        XCTAssertEqual(ask(1...60).count, 32)
+        XCTAssertEqual(stayOpen(1...60, for: 8), 28)
+    }
+
+    /// Resting on a project 1 s after opening brings in 20 other tiles.
+    func testTilesBroughtInByAPreviewAreCaptured() throws {
+        age(1...16, 60)
+        age(101...120, 600)
+        ask(1...16)
+        now += 1
+        XCTAssertGreaterThanOrEqual(ask(101...120).count, 16)
+        stayOpen(101...120, for: 1.5)
+        XCTAssertTrue((101...120).allSatisfy { now - (pictures[$0] ?? 0) < 3 })
+    }
+
+    /// Closing 80 ms after opening drops the captures; opening again a second later must ask for them again.
+    func testCapturesDroppedByClosingAreAskedForAgain() throws {
+        age(1...16, 60)
+        XCTAssertEqual(ask(1...16, selected: 2, yields: false).count, 16)
+        reopen(after: 0.93)
+        XCTAssertEqual(ask(1...16, selected: 2).count, 16)
+    }
+
+    func testAWindowThatNeverYieldsAPictureDoesNotHoldUpTheOthers() throws {
+        age(11...20, 60)
+        budget.burst = 4
+        for _ in 0..<20 {
+            let admitted = budget.admit((1...20).map { Candidate(wid: $0, capturedAt: pictures[$0] ?? 0) }, selected: nil, atMost: 1, now: now)
+            admitted.filter { $0 > 10 }.forEach { pictures[$0] = now }
+            now += 0.5
         }
-        XCTAssertLessThanOrEqual(count, 32 + 59 * 4 + 30)
-        XCTAssertTrue((1...16).allSatisfy { now - (capturedAt[$0] ?? 0) < 12 })
-    }
-
-    func testAWindowThatNeverYieldsAPictureWaitsItsTurn() throws {
-        budget.burst = 2
-        XCTAssertEqual(Set(admit(tiles(1...2, capturedAgo: nil))), [1, 2])
-        now += 10
-        // 1 and 2 were tried 10 s ago and have none still; 3 and 4 have older pictures
-        XCTAssertEqual(Set(admit(tiles(1...2, capturedAgo: nil) + tiles(3...4, capturedAgo: 60))), [3, 4])
+        XCTAssertTrue((11...20).allSatisfy { now - (pictures[$0] ?? 0) < 11 })
     }
 
     func testWhatWasJustAskedForIsNotAskedForAgain() throws {
-        XCTAssertEqual(admit(tiles(1...4)).count, 4)
+        age(1...4, 60)
+        XCTAssertEqual(ask(1...4, yields: false).count, 4)
         now += 1
-        XCTAssertEqual(admit(tiles(1...4)).count, 0)
-        now += 1.5
-        XCTAssertEqual(admit(tiles(1...4)).count, 4)
+        XCTAssertEqual(ask(1...4, yields: false).count, 0)
+        now += 4
+        XCTAssertEqual(ask(1...4).count, 4)
     }
 
-    func testUnderPressureOnlyTheSelectedWindow() throws {
-        XCTAssertEqual(admit(tiles(1...16), selected: 5, isUnderPressure: true), [5])
-        now += 1
-        XCTAssertEqual(admit(tiles(1...16), selected: 5, isUnderPressure: true), [])
-        now += 1
-        XCTAssertEqual(admit(tiles(1...16), selected: 5, isUnderPressure: true), [5])
+    func testOneAtATimeWhileCapturesAreSlow() throws {
+        age(1...16, 60)
+        XCTAssertEqual(ask(1...16, selected: 5, atMost: 1).count, 2)
+        XCTAssertEqual(stayOpen(1...16, for: 7, selected: 5, atMost: 1), 14)
+    }
+
+    func testOnlyTheSelectedWindowWhileCapturesNeverComeBack() throws {
+        age(1...16, 60)
+        XCTAssertEqual(ask(1...16, selected: 5, atMost: 0), [5])
     }
 
     func testTheSelectedWindowIsCapturedWithTheBudgetSpent() throws {
-        XCTAssertEqual(admit(tiles(100...350)).count, 32)
-        XCTAssertEqual(admit(tiles(1...16, capturedAgo: 1), selected: 7), [7])
+        age(1...16, 60)
+        XCTAssertEqual(ask(100...350).count, 32)
+        XCTAssertEqual(ask(1...16, selected: 7), [7])
     }
 
-    func testTheBudgetComesBack() throws {
-        XCTAssertEqual(admit(tiles(1...100)).count, 32)
-        now += 4
-        XCTAssertEqual(admit(tiles(101...200)).count, 16)
-        now += 100
-        XCTAssertEqual(admit(tiles(201...300)).count, 32)
+    /// 60 openings, one a second, each on another 16 tiles.
+    func testManyOpeningsStayWithinTheRate() throws {
+        var count = 0
+        for i in 0..<60 {
+            reopen(after: 1)
+            count += ask(UInt32(i) * 16 + 1...UInt32(i) * 16 + 16).count
+        }
+        XCTAssertLessThanOrEqual(count, 32 + 60 * 4)
     }
 }

@@ -33,7 +33,6 @@ class TilesView {
     private static var lastRowSignature = [Int]()
     private static var lastVisibleThumbnailRefreshAt: CFAbsoluteTime = 0
     private static var visibleThumbnailRefreshTimer: Timer?
-    private static var isRefreshOfTilesThatCameDue = false
     static var recycledViews = [TileView]()
     static var thumbnailsWidth = CGFloat(0.0)
     static var thumbnailsHeight = CGFloat(0.0)
@@ -796,19 +795,22 @@ class TilesView {
         Windows.refreshThumbnailsAsync(windows, .refreshVisibleThumbnailsAfterShowUi)
     }
 
-    /// Opening the switcher captures every window, unless another app captures the screen (`ScreenCaptureGuard`): then
-    /// those that a filter, a search or a Desktop's preview brings into view have their turn once they have stayed a moment.
-    static func refreshTilesThatCame() {
-        guard ScreenCaptureGuard.shared.isActive, !isRefreshOfTilesThatCameDue else { return }
-        isRefreshOfTilesThatCameDue = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(300)) {
-            isRefreshOfTilesThatCameDue = false
-            refreshVisibleThumbnailsIfNeeded("tiles-changed", force: true)
-        }
+    /// Opening the switcher captures every window, unless another app captures the screen (`ScreenCaptureGuard`): then the
+    /// tiles still waiting for their turn, and those that a filter, a search, a scroll or a Desktop's preview brings into
+    /// view, are asked about again while the switcher is open. Each is captured once per opening.
+    private static func refreshTilesStillOld() {
+        guard App.appIsBeingUsed, ScreenCaptureGuard.shared.isActive else { return }
+        Windows.refreshThumbnailsAsync(windowsInView(), .refreshVisibleThumbnailsAfterShowUi)
     }
 
     static func startVisibleThumbnailRefreshTimer() {
         stopVisibleThumbnailRefreshTimer()
+        if ScreenCaptureGuard.shared.isActive {
+            let timer = Timer(timeInterval: 0.5, repeats: true) { _ in refreshTilesStillOld() }
+            visibleThumbnailRefreshTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
+            return
+        }
         // The periodic in-panel refresh fires a batch of CGSHWCaptureWindowList
         // calls that contend with the main thread for the WindowServer connection;
         // under load that stalls the main runloop long enough for the click event

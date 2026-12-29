@@ -15,9 +15,9 @@ import Cocoa
 /// rejects clients without its entitlement (verified), and CGWindowList-based indicator probes
 /// would hit WindowServer. `ForeignCaptureDetector` filters out our own one-shot SCK screenshots.
 ///
-/// While active: background and session-source captures stop, and with the switcher open the tiles in
-/// view are captured within a small budget (`ForeignCaptureBudget`), the others as far as it goes. After
-/// the recording ends the background catch-up is throttled for a while, since every window is overdue by then.
+/// While active: background and session-source captures stop, and with the switcher open only the tiles in
+/// view are captured, within a small budget (`ForeignCaptureBudget`). After the recording ends the background
+/// catch-up is throttled for a while, since every window is overdue by then.
 final class ScreenCaptureGuard {
     static let shared = ScreenCaptureGuard()
 
@@ -84,12 +84,18 @@ final class ScreenCaptureGuard {
     /// Whether another app was capturing at the last sample.
     var isActive: Bool {
         lock.lock(); defer { lock.unlock() }
-        return detector.active
+        return RuntimeFlags.screenCaptureGuardEnabled && detector.active
+    }
+
+    /// The switcher opened.
+    func beginOpening(now: CFAbsoluteTime = CFAbsoluteTimeGetCurrent()) {
+        lock.lock(); defer { lock.unlock() }
+        budget.begin(now: now)
     }
 
     /// Windows a capture request may actually capture. Everything when nobody else is capturing. While someone is:
     /// nothing for background / session-source / screen-change requests; for requests made with the switcher open,
-    /// what `ForeignCaptureBudget` lets through. Main thread.
+    /// the tiles in view that `ForeignCaptureBudget` lets through. Main thread.
     func admit(_ windows: [Window], source: RefreshCausedBy, now: CFAbsoluteTime = CFAbsoluteTimeGetCurrent()) -> [Window] {
         guard sample(now: now), !windows.isEmpty else { return windows }
         let allowed = source.mayCaptureWhileForeignCapture && App.appIsBeingUsed ? withinBudget(windows, now) : []
@@ -97,32 +103,34 @@ final class ScreenCaptureGuard {
         suppressedRequests += 1
         suppressedWindows += windows.count - allowed.count
         lock.unlock()
-        Diagnostics.log("CAPTURE", "another app is screen-capturing: \(allowed.count) of \(windows.count) windows captured source=\(source)")
+        if !allowed.isEmpty { Diagnostics.log("CAPTURE", "another app is screen-capturing: \(allowed.count) of \(windows.count) windows captured; \(ActiveWindowCaptures.pressureLine())") }
         return allowed
     }
 
     private func withinBudget(_ windows: [Window], _ now: CFAbsoluteTime) -> [Window] {
+        let selected = Windows.selectedWindow()?.cgWindowId
         let inView = Set(TilesView.windowsInView().compactMap { $0.cgWindowId })
-        let candidates = windows.compactMap { window in
-            window.cgWindowId.map { ForeignCaptureBudget.Candidate(wid: $0, capturedAt: ThumbnailCache.shared.lastUpdatedAt(wid: $0), isInView: inView.contains($0)) }
-        }
-        let isUnderPressure = isWindowServerBehind(now)
+        let candidates = windows.compactMap { $0.cgWindowId }.filter { inView.contains($0) || $0 == selected }
+            .map { ForeignCaptureBudget.Candidate(wid: $0, capturedAt: ThumbnailCache.shared.lastUpdatedAt(wid: $0)) }
+        let atMost = captureLimit(now)
         lock.lock()
         budget.burst = Double(RuntimeFlags.screenCaptureGuardBurst)
         budget.perSec = Double(RuntimeFlags.screenCaptureGuardPerSec)
         budget.minAgeSec = Double(RuntimeFlags.screenCaptureGuardMinAgeMs) / 1000
-        budget.minIntervalSec = Double(RuntimeFlags.screenCaptureGuardSelectedMinIntervalMs) / 1000
-        let admitted = budget.admit(candidates, selected: Windows.selectedWindow()?.cgWindowId, isUnderPressure: isUnderPressure, now: now)
+        budget.selectedMinAgeSec = Double(RuntimeFlags.screenCaptureGuardSelectedMinIntervalMs) / 1000
+        let admitted = budget.admit(candidates, selected: selected, atMost: atMost, now: now)
         lock.unlock()
         return admitted.compactMap { wid in windows.first { $0.cgWindowId == wid } }
     }
 
-    /// One of our captures never came back in the last minute, or those of the last seconds took long (27 ms is usual). An
-    /// older time says nothing about now: with only the selected window captured it would take many opens to come down.
-    private func isWindowServerBehind(_ now: CFAbsoluteTime) -> Bool {
-        if ActiveWindowCaptures.isOverloaded(expiryThreshold: 1, latencyMaxMs: .max) { return true }
-        return now - ActiveWindowCaptures.ownActivity().lastEndedAt < 10
-            && ActiveWindowCaptures.isOverloaded(expiryThreshold: .max, latencyMaxMs: RuntimeFlags.screenCaptureGuardPressureLatencyMs)
+    /// Besides the selected window: none while a capture of the last minute never came back, one at a time while those of
+    /// the last seconds took long (27 ms is usual; at most about 60 on 2026-11-09, when the mouse lagged). An older time
+    /// says nothing about now.
+    private func captureLimit(_ now: CFAbsoluteTime) -> Int {
+        if ActiveWindowCaptures.isOverloaded(expiryThreshold: 1, latencyMaxMs: .max) { return 0 }
+        let isSlow = now - ActiveWindowCaptures.ownActivity().lastEndedAt < 10
+            && ActiveWindowCaptures.isOverloaded(expiryThreshold: .max, latencyMaxMs: RuntimeFlags.screenCaptureGuardSlowLatencyMs)
+        return isSlow ? 1 : .max
     }
 
     /// Per-tick cap on background captures for a while after a recording ends (every window is

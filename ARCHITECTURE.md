@@ -167,12 +167,13 @@ Tunables: `bgThumbnail*` in `src/logic/Preferences.swift`.
 round trip) on the refresher's 500ms tick and before every capture request, and
 `ForeignCaptureDetector` (pure, unit-tested) ignores samples that overlap AltTab's own SCK
 screenshots (they blip the byte ~30ms). While another app streams: no background captures, and for
-requests made with the switcher open `ForeignCaptureBudget` (pure, unit-tested) picks what is captured:
-32 at once and 4 a second after that, the tiles in view first, then windows without a picture, then the
-oldest; only the selected window (once per 2s) while our own captures are slow. A stream can be light and
-last for days (REL-121), so the byte alone must never stop the tiles in view. Health: a line per request,
-`another app is screen-capturing: N of M windows captured`, and `foreignCapture=` / `guardSuppressed=` on
-the `THUMBCACHE` line. Tunables: `screenCaptureGuard*`.
+requests made with the switcher open `ForeignCaptureBudget` (pure, unit-tested) lets each tile in view be
+captured once per opening: 32 at once and 4 a second after that, one per half second while our own captures
+are slow, none but the selected one while a capture never came back. Refused tiles, and those a filter, a
+search, a scroll or a Desktop's preview brings in, are asked about again every half second. A stream can be
+light and last for days (REL-121), so the byte alone must never stop the tiles in view. Health: `another app
+is screen-capturing: N of M windows captured`, and `foreignCapture=` / `guardSuppressed=` on the `THUMBCACHE`
+line. Tunables: `screenCaptureGuard*`.
 
 Full incident write-up and the other capture-path fixes: `experiments/release-issue-monitor.md`
 (REL-100/REL-101/REL-102) and `experiments/release-risk-code-review.md` (Thumbnail/capture row).
