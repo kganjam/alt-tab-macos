@@ -43,6 +43,33 @@ enum FocusRepairTestable {
         return sinceAnswer < settling ? .tooSoon : .ask
     }
 
+    /// How long after a switch a click or key press may still be the one that asked for it, seen late.
+    static let askingInput = 0.05
+    /// How long after a Desktop is shown an app may still get the front from macOS for that.
+    static let landing = 0.3
+    /// How long a switch may take to show the target's Desktop.
+    static let longestSlide = 1.5
+
+    /// Whether the user did something after the switch. What came before it asked for it, and says nothing of what
+    /// comes to the front next (REL-122).
+    static func follows(_ input: Double, _ switchedAt: Double) -> Bool {
+        input - switchedAt > askingInput
+    }
+
+    /// Whether an app that takes the front now gets it from macOS: at the end of a slide the front goes to the app that
+    /// last had it on that Desktop, whichever window was asked for. `crossed`: the target was on a Desktop not shown.
+    /// `sinceArrival`: how long that Desktop has been shown, nil if it is not known to be yet.
+    static func isLanding(crossed: Bool, sinceArrival: Double?, sinceSwitch: Double) -> Bool {
+        guard crossed else { return false }
+        return sinceArrival.map { $0 < landing } ?? (sinceSwitch < longestSlide)
+    }
+
+    /// Whether the app in front instead of the target's is there because of the switch, not because the user went to it:
+    /// the app they came from (Parallels raises itself again), or the one macOS gave the front to on arrival.
+    static func cameWithTheSwitch(front: Int32, target: Int32, source: Int32?, landed: Int32?, inputSince: Bool) -> Bool {
+        front != target && !inputSince && (front == source || front == landed)
+    }
+
     /// The suspects to raise now: only those on a Desktop shown. The others wait until theirs is.
     static func raisable(_ suspects: [(wid: UInt32, spaces: [UInt64])], sliding: Bool, shown: Set<UInt64>) -> [UInt32] {
         guard !sliding else { return [] }

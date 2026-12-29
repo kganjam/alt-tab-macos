@@ -88,6 +88,7 @@ class RunningApplicationsEvents {
         if notification.name == NSWorkspace.didActivateApplicationNotification,
            let trackedApp = Applications.findOrCreate(pid, false) {
             let coherence = trackedApp.isParallelsCoherence
+            Windows.noteLanding(app)
             if Windows.releaseZOrderEnforcementForExternalForegroundOwner(pid: trackedApp.pid, label: name) {
                 Windows.requestZOrderTopReview(reason: name, wid: 0)
                 Diagnostics.log("ACTIVATE", "\(name) pid=\(pid) app=\(trackedApp.debugId) coherence=\(coherence) → released stale z-enforcement")

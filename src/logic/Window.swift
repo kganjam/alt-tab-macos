@@ -374,6 +374,7 @@ class Window {
 
     func focus() {
         Diagnostics.markSwitchPhase("Window.focus")
+        Windows.noteSwitchSource()
         prepareForFocus()
         Windows.nextZOrderFocusGeneration()
         // Clear any stale focus guard from a prior Parallels transition.
@@ -1213,13 +1214,11 @@ class Window {
 
     /// True when a Parallels Coherence app was the foreground app when the
     /// user pressed Alt-Tab and we're focusing a non-Parallels target.
-    /// Consults `App.sessionSourcePid` (captured at the very start of the
-    /// AltTab session) rather than the live `Applications.frontmostPid`,
-    /// because showing the `TilesPanel` can flip the live frontmost to
-    /// AltTab's own pid and hide the real source from this check.
+    /// Consults `Windows.switchSourcePid`, which knows the source of a switch by
+    /// command too: `App.sessionSourcePid` is there that of the last session.
     private func isOutboundFromParallelsCoherence() -> Bool {
         guard !application.isParallelsCoherence else { return false }
-        let sourcePid = App.sessionSourcePid ?? Applications.frontmostPid
+        let sourcePid = Windows.switchSourcePid ?? Applications.frontmostPid
         guard let sourcePid, sourcePid != application.pid,
               let sourceApp = (Applications.list.first { $0.pid == sourcePid }) else { return false }
         return sourceApp.isParallelsCoherence
@@ -1227,7 +1226,7 @@ class Window {
 
     private func isInboundFromParallelsCoherence() -> Bool {
         guard application.isParallelsCoherence else { return false }
-        let sourcePid = App.sessionSourcePid ?? Applications.frontmostPid
+        let sourcePid = Windows.switchSourcePid ?? Applications.frontmostPid
         guard let sourcePid, sourcePid != application.pid,
               let sourceApp = Applications.list.first(where: { $0.pid == sourcePid }) else { return false }
         return sourceApp.isParallelsCoherence

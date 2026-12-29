@@ -551,6 +551,8 @@ enum RuntimeFlags {
     static var parallelsKeySafeSelfActivationWaitMs: Int { int("parallelsKeySafeSelfActivationWaitMs", default: 200) }
     // Drop queued AX re-asserts once a newer switch or a user click superseded them.
     static var staleAxReassertGuardEnabled: Bool { bool("staleAxReassertGuardEnabled", default: true) }
+    /// An app that is in front because of the switch, not of the user, does not end it (REL-122).
+    static var switchKeepsFrontEnabled: Bool { bool("switchKeepsFrontEnabled", default: true) }
     // Minimum spacing between ZENFORCE re-asserts for one native target (0 = every tick).
     static var zEnforceNativeReassertSpacingMs: Int { int("zEnforceNativeReassertSpacingMs", default: 200) }
     static var fastZOrderMonitorEnabled: Bool { bool("fastZOrderMonitorEnabled", default: true) }

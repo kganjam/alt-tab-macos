@@ -514,4 +514,18 @@ Supersession note from later 2026-05-19 testing: this section's `nativeFocusMode
   - Not the rule for a Desktop change: the target was on the Desktop shown, so nothing was held. `externalForegroundPidIsNotSource` reads an unknown source as "another app", and only `App.noteAltTabFocusIntent` (the switcher) records one: after `--focus` or an API focus it is the last switcher session's, or none after a start. From the switcher the source is OneNote and the target is not given up here (read in the code, not run).
   - How often: of 127 switches away from a Parallels window logged 12-22 to 12-28, 15 were given up this way within 1.5 s, and only this one to the app just left. The others: Screenshot 6, LinkedNotesUIService 5, iTerm2 2, Edge 1. So the focus code is unchanged.
   - If it is seen in use: recording the window in front as the source on the command route covers a switch asked for from that app, not a click in Gestalt (there the source is Gestalt).
+  - Fixed the same night: REL-122, below.
 - Fix: REL-120 row in `release-issue-monitor.md`.
+
+### 2026-12-28 — The app just left, or last in front on the Desktop gone to, stays in front (REL-122)
+
+- Symptom: from OneNote to an app on another Desktop, OneNote comes back in front.
+- Cause 1, macOS: at the end of a slide WindowServer gives the front to the app that last had it on that Desktop (`SetManagedDisplayCurrentSpace … new foreground connection`), whichever window was asked for. 12-28 13:06 to 23:41 (as far back as its log goes): of 11 switches from a Parallels window to a Mac window on another Desktop, 3 ended so: OneNote for iTerm2 (22:52:32), iTerm2 for Edge (19:07:37, 19:26:29). Of 15 to a Parallels window, none. So it is not always the app just left, and an app's own late raise (Parallels) comes on top of it.
+- Cause 2, AltTab gave the target up instead of putting it back:
+  - `settled-foreign-front` counts from the switch, and a slide takes 0.41 to 0.44 s of its 0.45 s. The two iTerm2 cases were put right only because they came a few hundredths earlier.
+  - A switch by `--focus` or the API recorded no source, or had the last switcher session's.
+  - The click or key that asked for the switch was read as what the user did after it. `evidence=mouse` ended the enforcement 7 to 86 ms after a click in Gestalt, with Gestalt still in front; `evidence=keyboard` 4 to 62 ms after a hotkey that runs `--focus`, with the app just left still in front. So on those routes the target was hardly ever looked after.
+- Rule now (`FocusRepairTestable.cameWithTheSwitch`): the app in front when the switch was asked for (`Windows.switchSourcePid`, read in `Window.focus()` on every route) and the one macOS gave the front to on arrival (`noteLanding`: a regular app that takes the front until 0.3 s after the target's Desktop is shown) do not end a switch, unless a click or a releasable key came more than 50 ms after it. Every other app ends it as before.
+- Checked by hand against the 16 early releases since 13:06 (not run): it keeps the target at 22:52:32 and after the clicks and hotkeys that asked for the switch, and still lets go for Screenshot, LinkedNotesUIService, WindowManager, the App Store's password sheet, and an app that comes 1.6 s after arrival.
+- `isOutboundFromParallelsCoherence`, `isInboundFromParallelsCoherence` and `isParallelsInvolved` asked the last switcher session's source, also for a switch by command; they ask `switchSourcePid` now.
+- Off switch: `defaults write com.lwouis.alt-tab-macos switchKeepsFrontEnabled -bool false`.

@@ -200,6 +200,12 @@ class Windows {
         let isParallelsInvolved: Bool
         /// Its Desktop was shown at the switch, none sliding, or since: when it no longer is, the user left (REL-120).
         var wasShown: Bool
+        /// The app the user came from.
+        let sourcePid: pid_t?
+        /// Its Desktop was not shown at the switch; when it came to be, and the app macOS then gave the front to (REL-122).
+        let crossed: Bool
+        var arrivedAt: CFAbsoluteTime?
+        var landedPid: pid_t?
         var lastHold: FocusRepairTestable.Hold?
         /// Snapshot of the top window-list z-order taken BEFORE we
         /// fired any focus call. Used to compute the *expected*
@@ -915,10 +921,7 @@ class Windows {
                 }
             }
             recentZOrderIntents.removeAll { $0.wid == wid }
-            recentZOrderIntents.append(ZOrderIntent(
-                wid: wid, pid: target.application.pid,
-                timestamp: now, sourceWid: App.lastAltTabFocusSourceWid, window: target,
-                isParallelsInvolved: parInvolved, wasShown: isOnShownDesktop(wid), preZRanking: preZ))
+            recentZOrderIntents.append(zOrderIntent(wid, target, now, parInvolved, preZ, prior))
             guard !(App.appIsBeingUsed && parInvolved) else {
                 Diagnostics.log("ZENFORCE", "defer generic z enforcement during active Parallels panel handoff target=#\(wid)")
                 return
@@ -931,11 +934,61 @@ class Windows {
         guard RuntimeFlags.zOrderFixesEnabled, let wid = target.cgWindowId else { return }
         let now = CFAbsoluteTimeGetCurrent()
         let parInvolved = isParallelsInvolved(target)
+        let prior = recentZOrderIntents.first { $0.wid == wid }
         recentZOrderIntents.removeAll { now - $0.timestamp > 3.0 || $0.wid == wid }
-        recentZOrderIntents.append(ZOrderIntent(wid: wid, pid: target.application.pid, timestamp: now, sourceWid: App.lastAltTabFocusSourceWid, window: target, isParallelsInvolved: parInvolved, wasShown: isOnShownDesktop(wid), preZRanking: preZ))
+        recentZOrderIntents.append(zOrderIntent(wid, target, now, parInvolved, preZ, prior))
         Diagnostics.log("ZENFORCE", "native intent target=#\(wid) preZ=\(preZ.count) parInvolved=\(parInvolved)")
         restoreExpectedZOrderForFocus(targetWid: wid, targetPid: target.application.pid, preZ: preZ)
         startZOrderEnforcement()
+    }
+
+    /// `prior`: the same switch, armed a moment ago.
+    private static func zOrderIntent(_ wid: CGWindowID, _ target: Window, _ now: CFAbsoluteTime, _ parInvolved: Bool, _ preZ: [PreZEntry], _ prior: ZOrderIntent?) -> ZOrderIntent {
+        let isShown = isOnShownDesktop(wid)
+        return ZOrderIntent(wid: wid, pid: target.application.pid, timestamp: now, sourceWid: App.lastAltTabFocusSourceWid, window: target, isParallelsInvolved: parInvolved,
+            wasShown: isShown, sourcePid: switchSourcePid, crossed: prior?.crossed ?? !isShown, arrivedAt: prior?.arrivedAt, landedPid: prior?.landedPid, preZRanking: preZ)
+    }
+
+    /// The app in front when the latest switch was asked for, whichever way: the switcher, `--focus` or the API.
+    private(set) static var switchSourcePid: pid_t?
+
+    /// `Window.focus()`, before the target's app is asked for anything.
+    static func noteSwitchSource() {
+        guard RuntimeFlags.switchKeepsFrontEnabled else { switchSourcePid = App.sessionSourcePid; return }
+        let pid = ParallelsKeyRouting.frontPid()
+        let front = pid > 0 && pid != ProcessInfo.processInfo.processIdentifier ? pid : nil
+        // the switcher's panel is up, or was: what it was opened over
+        switchSourcePid = App.appIsBeingUsed ? App.sessionSourcePid ?? front : front ?? App.sessionSourcePid
+    }
+
+    /// Main thread. The front went to an app the switch did not ask for: is it macOS that gave it, on arrival (REL-122)?
+    static func noteLanding(_ app: NSRunningApplication?) {
+        guard let app, let current = recentZOrderIntents.last, current.crossed, app.processIdentifier != current.pid, app.processIdentifier != current.landedPid, app.activationPolicy == .regular else { return }
+        let now = CFAbsoluteTimeGetCurrent()
+        guard !userDidSomething(since: current), FocusRepairTestable.isLanding(crossed: current.crossed, sinceArrival: current.arrivedAt.map { now - $0 }, sinceSwitch: now - current.timestamp) else { return }
+        recentZOrderIntents[recentZOrderIntents.count - 1].landedPid = app.processIdentifier
+        Diagnostics.log("LANDING", "pid=\(app.processIdentifier) \(app.bundleIdentifier?.suffix(40) ?? "?") got the front on the way to #\(current.wid) pid=\(current.pid), \(Int((now - current.timestamp) * 1000))ms after the switch, arrived \(current.arrivedAt.map { "\(Int((now - $0) * 1000))ms ago" } ?? "not yet")")
+    }
+
+    private static func noteArrival() {
+        guard let current = recentZOrderIntents.last, current.crossed, current.arrivedAt == nil,
+              !Spaces.shownNow().shown.isDisjoint(with: current.wid.spaces()) else { return }
+        recentZOrderIntents[recentZOrderIntents.count - 1].arrivedAt = CFAbsoluteTimeGetCurrent()
+    }
+
+    private static func userDidSomething(since current: ZOrderIntent) -> Bool {
+        FocusRepairTestable.follows(lastMouseClickTime, current.timestamp) || FocusRepairTestable.follows(lastReleasableExternalKeyboardInputAt, current.timestamp)
+    }
+
+    private static func cameWithTheSwitch(_ current: ZOrderIntent, _ pid: pid_t) -> Bool {
+        RuntimeFlags.switchKeepsFrontEnabled && FocusRepairTestable.cameWithTheSwitch(front: pid, target: current.pid, source: current.sourcePid, landed: current.landedPid, inputSince: userDidSomething(since: current))
+    }
+
+    /// Whether a click moments ago may be why an app comes to the front now: not the one that asked for the switch.
+    private static func clickedMomentsAgo() -> Bool {
+        guard CFAbsoluteTimeGetCurrent() - lastMouseClickTime < 0.3 else { return false }
+        guard RuntimeFlags.switchKeepsFrontEnabled, let current = recentZOrderIntents.last else { return true }
+        return FocusRepairTestable.follows(lastMouseClickTime, current.timestamp)
     }
 
     /// Whether the window's Desktop is shown and stays so. Any thread.
@@ -999,6 +1052,7 @@ class Windows {
     /// The Desktop changed. A focus target left on the one before is the user's no longer: what is still queued for it
     /// is dropped, or a busy app carries it out later and takes the user back. One on the Desktop now shown stays.
     static func releaseZOrderEnforcementForDesktopChange() {
+        noteArrival()
         guard let current = recentZOrderIntents.last else { return }
         guard repairHold(wid: current.wid, wasShown: current.wasShown) == .left else {
             if !current.wasShown { recentZOrderIntents[recentZOrderIntents.count - 1].wasShown = isOnShownDesktop(current.wid) }
@@ -1021,7 +1075,7 @@ class Windows {
     private static func isParallelsInvolved(_ target: Window) -> Bool {
         if target.application.isParallelsCoherence { return true }
         if CFAbsoluteTimeGetCurrent() < recentParallelsFocusUntil { return true }
-        guard let sourcePid = App.sessionSourcePid,
+        guard let sourcePid = switchSourcePid,
               let sourceApp = Applications.list.first(where: { $0.pid == sourcePid }) else { return false }
         return sourceApp.isParallelsCoherence
     }
@@ -1173,6 +1227,7 @@ class Windows {
     }
 
     private static func externalForegroundOwnershipEvidence(current: ZOrderIntent, pid: pid_t, wid: CGWindowID?, now: CFAbsoluteTime) -> String {
+        if cameWithTheSwitch(current, pid) { return "" }
         if now - lastMouseClickTime < 0.3 { return "mouse" }
         if current.pid == pid && wid != nil && wid != current.wid && recentExternalKeyboardInputFollowsAltTabTarget(requireReleasable: true) { return "keyboard:\(lastReleasableExternalKeyboardInputLabel)" }
         if current.pid != pid && recentExternalKeyboardInputFollowsAltTabTarget(requireReleasable: true) { return "keyboard:\(lastReleasableExternalKeyboardInputLabel)" }
@@ -1181,8 +1236,7 @@ class Windows {
     }
 
     private static func externalForegroundPidIsNotSource(current: ZOrderIntent, pid: pid_t) -> Bool {
-        guard let sourceWid = current.sourceWid,
-              let sourcePid = list.first(where: { $0.cgWindowId == sourceWid })?.application.pid else { return true }
+        guard let sourcePid = current.sourcePid else { return true }
         return sourcePid != pid
     }
 
@@ -1196,7 +1250,7 @@ class Windows {
             guard let latest = recentZOrderIntents.last,
                   latest.wid == targetWid,
                   latest.timestamp == timestamp else { return }
-            Diagnostics.log("GUARD", "released stale z-order enforcement by external foreground owner: \(label) evidence=\(evidence) source=#\(sourceWid ?? 0) target=#\(targetWid) targetPid=\(targetPid) front=#\(wid ?? 0) frontPid=\(pid) age=\(ageMs)ms")
+            Diagnostics.log("GUARD", "released stale z-order enforcement by external foreground owner: \(label) evidence=\(evidence) source=#\(sourceWid ?? 0) sourcePid=\(current.sourcePid ?? 0) target=#\(targetWid) targetPid=\(targetPid) front=#\(wid ?? 0) frontPid=\(pid) age=\(ageMs)ms")
             releaseZOrderEnforcement(clearGuard: true)
         }
         if Thread.isMainThread {
@@ -1958,6 +2012,7 @@ class Windows {
             return
         }
         let frontBundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
+        noteLanding(NSWorkspace.shared.frontmostApplication)
         if releaseZOrderEnforcementForExternalForegroundOwner(pid: frontPid, label: "front-mismatch \(frontBundle.suffix(40))") {
             lastFrontMismatchLogged = nil
             return
@@ -2207,7 +2262,7 @@ class Windows {
         // activation — allow it through and clear the guard so subsequent
         // AX events from the clicked window also pass.
         let timeSinceClick = CFAbsoluteTimeGetCurrent() - lastMouseClickTime
-        if timeSinceClick < 0.3 {
+        if clickedMomentsAgo() {
             Diagnostics.log("CLICK", "mouse click detected \(Int(timeSinceClick * 1000))ms ago, allowing activation of pid=\(app.pid) \(app.bundleIdentifier ?? "?"), clearing guard")
             clearAltTabFocusGuard()
             return false
@@ -2239,12 +2294,15 @@ class Windows {
     static func shouldCounterPostAltTabParallelsActivation(for app: Application, wid: CGWindowID?, reason: String) -> Bool {
         guard RuntimeFlags.zOrderFixesEnabled, app.isParallelsCoherence else { return false }
         let now = CFAbsoluteTimeGetCurrent()
-        guard now - App.lastAltTabFocusAt < Double(RuntimeFlags.postAltTabFocusSuppressionMs) / 1000 else { return false }
-        guard now - lastMouseClickTime >= 0.3 else { return false }
-        guard let targetWid = App.lastAltTabFocusTargetWid,
-              let target = list.first(where: { $0.cgWindowId == targetWid }),
+        guard let current = recentZOrderIntents.last else { return false }
+        let suppression = Double(RuntimeFlags.postAltTabFocusSuppressionMs) / 1000
+        let isSession = App.lastAltTabFocusTargetWid == current.wid && now - App.lastAltTabFocusAt < suppression
+        // a switch by command or from Gestalt is no session's: there, only what came with it
+        guard isSession || (now - current.timestamp < suppression && cameWithTheSwitch(current, app.pid)) else { return false }
+        guard !clickedMomentsAgo() else { return false }
+        let targetWid = current.wid
+        guard let target = list.first(where: { $0.cgWindowId == targetWid }),
               target.application.pid != app.pid else { return false }
-        guard recentZOrderIntents.last?.wid == targetWid else { return false }
         if holdRepairOfCurrentTarget(blocker: nil) { return false } // the app of the Desktop the user went to
         // A recent user click in a Parallels Coherence window means this
         // activation is most likely a NEW window the click opened in another
@@ -2267,7 +2325,7 @@ class Windows {
             return true
         }
         counterRaiseCount += 1
-        let ageMs = Int((now - App.lastAltTabFocusAt) * 1000)
+        let ageMs = Int((now - current.timestamp) * 1000)
         Diagnostics.log("COUNTER", "stale Parallels \(reason) pid=\(app.pid) wid=#\(wid ?? 0) age=\(ageMs)ms attempt=\(counterRaiseCount)/\(maxCounterRaises); restoring \(target.debugId ?? "?")")
         let late = LateFocus(targetWid)
         restoreFrontmostToTarget(targetWid: targetWid, targetPid: target.application.pid, frontPid: app.pid, source: "COUNTER", bypassThrottle: true)
