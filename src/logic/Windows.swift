@@ -979,8 +979,7 @@ class Windows {
     /// A helper may bring the target's app forward itself and ask for the window after that (fn+R: `focus-browser-tab`
     /// does so 0.17 s before): the user came from the app before it.
     private static func appLeftFor(_ pid: pid_t) -> pid_t? {
-        if let activePid, activePid != pid { return activePid }
-        guard let activeBefore, CFAbsoluteTimeGetCurrent() - activeBefore.leftAt < 1 else { return nil }
+        guard activePid == pid, let activeBefore, CFAbsoluteTimeGetCurrent() - activeBefore.leftAt < 1 else { return nil }
         return activeBefore.pid
     }
 
@@ -990,9 +989,16 @@ class Windows {
         switchIsBySwitcher = App.appIsBeingUsed || (wid != nil && wid == App.lastAltTabFocusTargetWid && CFAbsoluteTimeGetCurrent() - App.lastAltTabFocusAt < 0.5)
         guard RuntimeFlags.switchKeepsFrontEnabled else { switchSourcePid = App.sessionSourcePid; return }
         let pid = ParallelsKeyRouting.frontPid()
-        let front = pid == targetPid ? appLeftFor(pid) ?? pid : pid > 0 && pid != ProcessInfo.processInfo.processIdentifier ? pid : nil
+        let front = pid > 0 && pid != ProcessInfo.processInfo.processIdentifier ? pid : nil
         // the switcher's panel is up, or was: what it was opened over
-        switchSourcePid = App.appIsBeingUsed ? App.sessionSourcePid ?? front : front ?? App.sessionSourcePid
+        if switchIsBySwitcher {
+            switchSourcePid = App.sessionSourcePid ?? front
+        } else if pid == targetPid, let left = appLeftFor(pid) {
+            switchSourcePid = left
+            Diagnostics.log("SWITCHSRC", "#\(wid ?? 0) pid=\(pid) was in front already, for less than 1 s: the source is pid=\(left), in front before it")
+        } else {
+            switchSourcePid = front ?? App.sessionSourcePid
+        }
     }
 
     /// Main thread. The front went to an app the switch did not ask for: is it macOS that gave it, on arrival (REL-122)?

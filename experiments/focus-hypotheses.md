@@ -539,5 +539,7 @@ Supersession note from later 2026-05-19 testing: this section's `nativeFocusMode
   - A click or key is timed when AltTab handles it: one made while it waits for a busy app (844 ms at worst) may be taken for the one that asked for the switch.
   - ⌘H or closing the target within 2.5 s, with OneNote next: the target is asked for again.
   - A click in the target less than 0.3 s before OneNote raises itself lets OneNote stay.
+  - After a click in Gestalt for a window on the same Desktop, OneNote is neither the source (Gestalt is) nor the one landed: a late raise wins. Not logged in 37 such switches.
+  - With `switchKeepsFrontEnabled` off, two things stay on: a late activation event of an app not in front does not end a switch, and COUNTER asks nothing unless the Parallels app has the front.
 - `isOutboundFromParallelsCoherence`, `isInboundFromParallelsCoherence` and `isParallelsInvolved` asked the last switcher session's source, also for a switch by command; they ask `switchSourcePid` now.
 - Off switch: `defaults write com.lwouis.alt-tab-macos switchKeepsFrontEnabled -bool false`.
