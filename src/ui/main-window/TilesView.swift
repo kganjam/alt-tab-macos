@@ -33,6 +33,7 @@ class TilesView {
     private static var lastRowSignature = [Int]()
     private static var lastVisibleThumbnailRefreshAt: CFAbsoluteTime = 0
     private static var visibleThumbnailRefreshTimer: Timer?
+    private static var isRefreshOfTilesThatCameDue = false
     static var recycledViews = [TileView]()
     static var thumbnailsWidth = CGFloat(0.0)
     static var thumbnailsHeight = CGFloat(0.0)
@@ -716,7 +717,8 @@ class TilesView {
         }
     }
 
-    static func visibleWindowsForThumbnailRefresh(limit: Int = 48) -> [Window] {
+    /// The windows whose tiles are in view, or about to be with a little scrolling.
+    static func windowsInView(limit: Int = 48) -> [Window] {
         var candidates = [Window]()
         var seen = Set<CGWindowID>()
         func consider(_ window: Window?) {
@@ -728,7 +730,6 @@ class TilesView {
             seen.insert(wid)
             candidates.append(window)
         }
-        let selected = Windows.selectedWindow()
         let visibleRect = scrollView.contentView.bounds.insetBy(dx: 0, dy: -max(80, TileView.height(layoutCache.labelHeight)))
         for view in recycledViews where view.frame.intersects(visibleRect) {
             consider(view.window_)
@@ -739,6 +740,13 @@ class TilesView {
                 if candidates.count >= limit { break }
             }
         }
+        return candidates
+    }
+
+    static func visibleWindowsForThumbnailRefresh(limit: Int = 48) -> [Window] {
+        let candidates = windowsInView(limit: limit)
+        let seen = Set(candidates.compactMap { $0.cgWindowId })
+        let selected = Windows.selectedWindow()
         // Cap the per-tick burst. Re-capturing every visible thumbnail each tick
         // hands the 2-wide screenshots queue a big batch of CGSHWCaptureWindowList
         // calls that contend with the main thread for the WindowServer connection;
@@ -786,6 +794,17 @@ class TilesView {
         guard !windows.isEmpty else { return }
         Diagnostics.log("CAPTURE", "visible thumbnail refresh reason=\(reason) count=\(windows.count)")
         Windows.refreshThumbnailsAsync(windows, .refreshVisibleThumbnailsAfterShowUi)
+    }
+
+    /// Opening the switcher captures every window, unless another app captures the screen (`ScreenCaptureGuard`): then
+    /// those that a filter, a search or a Desktop's preview brings into view have their turn once they have stayed a moment.
+    static func refreshTilesThatCame() {
+        guard ScreenCaptureGuard.shared.isActive, !isRefreshOfTilesThatCameDue else { return }
+        isRefreshOfTilesThatCameDue = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(300)) {
+            isRefreshOfTilesThatCameDue = false
+            refreshVisibleThumbnailsIfNeeded("tiles-changed", force: true)
+        }
     }
 
     static func startVisibleThumbnailRefreshTimer() {

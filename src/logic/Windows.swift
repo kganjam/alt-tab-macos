@@ -2514,13 +2514,6 @@ class Windows {
             releaseBackgroundInFlight(windows, source)
             return
         }
-        // Another app is screen-recording / sharing: don't add capture load to the WindowServer
-        // that is compositing its stream (ScreenCaptureGuard, 2026-11-09 incident). Cached
-        // thumbnails stay on screen; only the selected window may still be refreshed.
-        let requested = windows
-        let windows = ScreenCaptureGuard.shared.admit(requested, source: source)
-        if windows.count < requested.count { releaseBackgroundInFlight(requested.filter { r in !windows.contains { $0 === r } }, source) }
-        guard !windows.isEmpty || windowRemoved else { return }
         // Coherence captures hit CGSHWCaptureWindowList → WindowServer
         // compositor → guest pixel blit. On macOS 15 this can flicker the
         // mouse cursor when fired at high rates. The user-level kill switch
@@ -2557,6 +2550,12 @@ class Windows {
             let eligibleWids = Set(eligibleWindows.compactMap { $0.cgWindowId })
             releaseBackgroundInFlight(windows.filter { $0.cgWindowId.map { !eligibleWids.contains($0) } ?? false }, source)
         }
+        // Another app is screen-recording / sharing: don't add capture load to the WindowServer
+        // that is compositing its stream (ScreenCaptureGuard, 2026-11-09 incident). Asked only about
+        // windows that would be captured, so that none of its budget goes to the others.
+        let admitted = ScreenCaptureGuard.shared.admit(eligibleWindows, source: source)
+        if admitted.count < eligibleWindows.count { releaseBackgroundInFlight(eligibleWindows.filter { e in !admitted.contains { $0 === e } }, source) }
+        eligibleWindows = admitted
         guard (!eligibleWindows.isEmpty || windowRemoved) else { return }
         // Split eligible windows by capture method.
         // ScreenCaptureKit (macOS 14+) sees the macOS-side view of each

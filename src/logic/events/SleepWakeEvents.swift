@@ -3,6 +3,7 @@ import IOKit.ps
 
 class SleepWakeEvents {
     private static var powerSourceRunLoopSource: CFRunLoopSource?
+    private static var powerSource = currentPowerSourceType()
 
     static func observe() {
         let nc = NSWorkspace.shared.notificationCenter
@@ -69,11 +70,17 @@ class SleepWakeEvents {
     /// display. On this machine that's the observed trigger for the
     /// unresponsive-WindowServer freeze (2026-06-15: WindowServer spun at 30GB
     /// until the watchdog killed it). Register for power-source changes so we can
-    /// log them and pause captures during the recomposite.
+    /// log them and pause captures during the recomposite. macOS also calls back when only the charge or the
+    /// time left changed, once a minute for hours while a battery finishes charging: each paused the captures for
+    /// 6 s with nothing being recomposited, so one open in ten kept its old thumbnails (REL-121).
     private static func observePowerSourceChanges() {
+        _ = powerSource
         let callback: IOPowerSourceCallbackType = { _ in
             DispatchQueue.main.async {
-                SleepWakeEvents.onPowerDisplayTransition("power-source=\(SleepWakeEvents.currentPowerSourceType())")
+                let now = SleepWakeEvents.currentPowerSourceType()
+                guard now != SleepWakeEvents.powerSource else { return }
+                SleepWakeEvents.powerSource = now
+                SleepWakeEvents.onPowerDisplayTransition("power-source=\(now)")
             }
         }
         if let source = IOPSNotificationCreateRunLoopSource(callback, nil)?.takeRetainedValue() {

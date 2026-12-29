@@ -166,10 +166,13 @@ Tunables: `bgThumbnail*` in `src/logic/Preferences.swift`.
 (WindowServer's shared scoreboard byte: true while any client holds a display/content stream; no
 round trip) on the refresher's 500ms tick and before every capture request, and
 `ForeignCaptureDetector` (pure, unit-tested) ignores samples that overlap AltTab's own SCK
-screenshots (they blip the byte ~30ms). While another app streams: no background captures, and
-`Windows.refreshThumbnailsAsync` admits only the selected window (once per 2s) for requests made
-with the switcher open. Health on the `THUMBCACHE` line: `foreignCapture=` / `guardSuppressed=`.
-Tunables: `screenCaptureGuard*`.
+screenshots (they blip the byte ~30ms). While another app streams: no background captures, and for
+requests made with the switcher open `ForeignCaptureBudget` (pure, unit-tested) picks what is captured:
+32 at once and 4 a second after that, the tiles in view first, then windows without a picture, then the
+oldest; only the selected window (once per 2s) while our own captures are slow. A stream can be light and
+last for days (REL-121), so the byte alone must never stop the tiles in view. Health: a line per request,
+`another app is screen-capturing: N of M windows captured`, and `foreignCapture=` / `guardSuppressed=` on
+the `THUMBCACHE` line. Tunables: `screenCaptureGuard*`.
 
 Full incident write-up and the other capture-path fixes: `experiments/release-issue-monitor.md`
 (REL-100/REL-101/REL-102) and `experiments/release-risk-code-review.md` (Thumbnail/capture row).

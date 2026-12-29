@@ -1302,6 +1302,7 @@ class App: AppCenterApplication {
         guard appIsBeingUsed else { return }
         Windows.voiceOverWindow() // at this point TileViews are assigned to the window, and ready
         guard appIsBeingUsed else { return }
+        TilesView.refreshTilesThatCame()
         Windows.previewSelectedWindowIfNeeded()
         guard appIsBeingUsed else { return }
         Applications.refreshBadgesAsync()

@@ -91,6 +91,10 @@ class Preferences {
             "screenCaptureGuardConfirmMs": "1000",
             "screenCaptureGuardReleaseMs": "3000",
             "screenCaptureGuardSelectedMinIntervalMs": "2000",
+            "screenCaptureGuardBurst": "32",
+            "screenCaptureGuardPerSec": "4",
+            "screenCaptureGuardMinAgeMs": "5000",
+            "screenCaptureGuardPressureLatencyMs": "150",
             "screenCaptureGuardCatchUpMs": "30000",
             "screenCaptureGuardCatchUpPerTick": "2",
             "zOrderDegradedRecoveryEnabled": "true",
@@ -750,9 +754,11 @@ enum RuntimeFlags {
     // while every switcher open fired ~16 visible + ~250 deferred captures (40-55/s through
     // replayd, each with a TCC check) — ~2,000 `timed out fence` errors in WindowServer, a laggy
     // mouse and beachballs. The capture breaker never tripped (captures still completed), so this
-    // is a separate net. Active: no background / session-source captures, on-show captures only
-    // for the selected window (at most once per SelectedMinIntervalMs), cached thumbnails
-    // otherwise. The byte must read true for ConfirmMs (samples overlapping our own captures are
+    // is a separate net. Active: no background / session-source captures; with the switcher open, the
+    // tiles in view first, at most Burst captures at once and PerSec a second after that, none of a
+    // window captured less than MinAgeMs ago or asked for less than SelectedMinIntervalMs ago
+    // (`ForeignCaptureBudget`; a stream can be light and last for days, REL-121), and only the selected
+    // window while our own captures take longer than PressureLatencyMs. The byte must read true for ConfirmMs (samples overlapping our own captures are
     // ignored: our SCK screenshots blip it) and false for ReleaseMs before captures resume; for
     // CatchUpMs after that, background captures are capped at CatchUpPerTick per 500ms tick
     // (every window is overdue). Needs the background refresher's tick for the confirmation.
@@ -760,6 +766,10 @@ enum RuntimeFlags {
     static var screenCaptureGuardConfirmMs: Int { int("screenCaptureGuardConfirmMs", default: 1000) }
     static var screenCaptureGuardReleaseMs: Int { int("screenCaptureGuardReleaseMs", default: 3000) }
     static var screenCaptureGuardSelectedMinIntervalMs: Int { int("screenCaptureGuardSelectedMinIntervalMs", default: 2000) }
+    static var screenCaptureGuardBurst: Int { int("screenCaptureGuardBurst", default: 32) }
+    static var screenCaptureGuardPerSec: Int { int("screenCaptureGuardPerSec", default: 4) }
+    static var screenCaptureGuardMinAgeMs: Int { int("screenCaptureGuardMinAgeMs", default: 5000) }
+    static var screenCaptureGuardPressureLatencyMs: Int { int("screenCaptureGuardPressureLatencyMs", default: 150) }
     static var screenCaptureGuardCatchUpMs: Int { int("screenCaptureGuardCatchUpMs", default: 30000) }
     static var screenCaptureGuardCatchUpPerTick: Int { int("screenCaptureGuardCatchUpPerTick", default: 2) }
     // When CGSOrderWindow fails to raise a native target above a different app
