@@ -69,8 +69,8 @@ enum FocusRepairTestable {
         var isSource = false
         /// The app macOS gave the front to when the target's Desktop came to be shown.
         var isLanded = false
-        /// A Parallels app raises itself again up to a second after it was left. A Mac app does not: one that comes back
-        /// once the switch is over was asked for, often by a hotkey AltTab does not see.
+        /// A Parallels app raises itself again up to a second after it was left (`parallelsRaises`). A Mac app does not:
+        /// one that comes back once the switch is over was asked for, often by a hotkey AltTab does not see.
         var isParallels = false
         /// Another window of the target's own app.
         var isTargetsApp = false
@@ -86,17 +86,24 @@ enum FocusRepairTestable {
 
     /// How long after a switch, or the end of its slide, it is over.
     static let settled = 0.45
+    /// How long after a switch a Parallels app may still raise itself: 1.03 s was the latest logged.
+    static let parallelsRaises = 2.5
 
     /// Whether the app is there because of the switch, not because the user went to it.
     static func cameWithTheSwitch(_ front: Front) -> Bool {
         guard front.isSource || front.isLanded, !front.inputSince else { return false }
-        return front.isParallels || !(front.targetWasOnTop && (front.sinceArrival ?? front.sinceSwitch - longestSlide) > settled)
+        return raisesItself(front) || !(front.targetWasOnTop && (front.sinceArrival ?? front.sinceSwitch - longestSlide) > settled)
     }
 
     /// Whether the user went to the app, told by the time alone: neither a click nor a key says so.
     static func isTheUsers(_ front: Front) -> Bool {
         guard front.targetWasOnTop, front.sinceSwitch > settled else { return false }
-        return !(front.isSource && (front.isParallels || front.bySwitcher || front.isTargetsApp)) && !(front.isLanded && front.isParallels)
+        if raisesItself(front) { return false }
+        return !(front.isSource && (front.bySwitcher || (front.isTargetsApp && !front.inputSince)))
+    }
+
+    private static func raisesItself(_ front: Front) -> Bool {
+        front.isParallels && (front.isSource || front.isLanded) && front.sinceSwitch < parallelsRaises
     }
 
     /// The suspects to raise now: only those on a Desktop shown. The others wait until theirs is.

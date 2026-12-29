@@ -190,7 +190,7 @@ final class KeyboardEventsUtilsTests: XCTestCase {
         for modifiers in [[.control], [.control, .option, .shift], [.option, .shift], [.option], [], [.shift], [], [.function], []] as [NSEvent.ModifierFlags] {
             handleKeyboardEvent(nil, nil, nil, modifiers, false)
         }
-        XCTAssertEqual(Windows.releaseKeyboardInputs.map { $0.isPress }, [true, true, false, false, false, false, false, true, false])
+        XCTAssertEqual(Windows.releaseKeyboardInputs.map { $0.press }, [.hotkey, .hotkey, .none, .none, .none, .shift, .none, .hotkey, .none])
     }
 
     // fn-down > F18-down > F18-up > F18-down > F18-up > fn-up, with fn as shortcut 3's hold key

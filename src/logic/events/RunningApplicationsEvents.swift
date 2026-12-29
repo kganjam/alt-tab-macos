@@ -85,6 +85,7 @@ class RunningApplicationsEvents {
         // AltTab target over it — was previously only visible via Logger.debug
         // (off at the default level). Log it at info so the activation→decision
         // chain is greppable without enabling trace.
+        if notification.name == NSWorkspace.didActivateApplicationNotification { Windows.noteActivated(pid) }
         if notification.name == NSWorkspace.didActivateApplicationNotification,
            let trackedApp = Applications.findOrCreate(pid, false) {
             let coherence = trackedApp.isParallelsCoherence

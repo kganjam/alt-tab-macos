@@ -313,6 +313,8 @@ class Windows {
     private static var lastReleasableExternalKeyboardInputLabel = ""
     /// A key pressed, seen or told by ⌘, ⌃, ⌥ or fn going down. Letting go of the hotkey that asked for a switch is none.
     private static var lastKeyPressAt: CFAbsoluteTime = 0
+    /// The same for `lastReleasableExternalKeyboardInputAt`, ⇧ included.
+    private static var lastReleasableKeyPressAt: CFAbsoluteTime = 0
     private static var lastAltTabShortcutInputAt: CFAbsoluteTime = 0
     private static var externalKeyboardReleaseGeneration: UInt64 = 0
     private static let transientFrontmostBundleIdentifiers: Set<String> = [
@@ -964,13 +966,31 @@ class Windows {
         return Applications.list.first { $0.pid == pid }?.isParallelsCoherence ?? false
     }
 
+    /// The app that was told to be active last, and the one before it with when it was left.
+    private static var activePid: pid_t?
+    private static var activeBefore: (pid: pid_t, leftAt: CFAbsoluteTime)?
+
+    static func noteActivated(_ pid: pid_t) {
+        guard pid > 0, pid != ProcessInfo.processInfo.processIdentifier, pid != activePid else { return }
+        activeBefore = activePid.map { ($0, CFAbsoluteTimeGetCurrent()) }
+        activePid = pid
+    }
+
+    /// A helper may bring the target's app forward itself and ask for the window after that (fn+R: `focus-browser-tab`
+    /// does so 0.17 s before): the user came from the app before it.
+    private static func appLeftFor(_ pid: pid_t) -> pid_t? {
+        if let activePid, activePid != pid { return activePid }
+        guard let activeBefore, CFAbsoluteTimeGetCurrent() - activeBefore.leftAt < 1 else { return nil }
+        return activeBefore.pid
+    }
+
     /// `Window.focus()`, before the target's app is asked for anything.
-    static func noteSwitchSource(to wid: CGWindowID?) {
+    static func noteSwitchSource(to wid: CGWindowID?, of targetPid: pid_t) {
         // the switcher closes before a Mac window is focused
         switchIsBySwitcher = App.appIsBeingUsed || (wid != nil && wid == App.lastAltTabFocusTargetWid && CFAbsoluteTimeGetCurrent() - App.lastAltTabFocusAt < 0.5)
         guard RuntimeFlags.switchKeepsFrontEnabled else { switchSourcePid = App.sessionSourcePid; return }
         let pid = ParallelsKeyRouting.frontPid()
-        let front = pid > 0 && pid != ProcessInfo.processInfo.processIdentifier ? pid : nil
+        let front = pid == targetPid ? appLeftFor(pid) ?? pid : pid > 0 && pid != ProcessInfo.processInfo.processIdentifier ? pid : nil
         // the switcher's panel is up, or was: what it was opened over
         switchSourcePid = App.appIsBeingUsed ? App.sessionSourcePid ?? front : front ?? App.sessionSourcePid
     }
@@ -1169,14 +1189,15 @@ class Windows {
         lastAltTabShortcutInputAt = CFAbsoluteTimeGetCurrent()
     }
 
-    static func releaseZOrderEnforcementForExternalKeyboardInput(label: String, canReleaseZOrder: Bool, isPress: Bool) {
+    static func releaseZOrderEnforcementForExternalKeyboardInput(label: String, canReleaseZOrder: Bool, press: KeyPress) {
         let observedAt = CFAbsoluteTimeGetCurrent()
-        if isPress { lastKeyPressAt = observedAt }
+        if press == .hotkey { lastKeyPressAt = observedAt }
         guard canReleaseZOrder else { return }
         lastExternalKeyboardInputAt = observedAt
         lastExternalKeyboardInputLabel = label
         lastReleasableExternalKeyboardInputAt = observedAt
         lastReleasableExternalKeyboardInputLabel = label
+        if press != .none { lastReleasableKeyPressAt = observedAt }
         guard let current = recentZOrderIntents.last else { return }
         let targetWid = current.wid
         let targetTimestamp = current.timestamp
@@ -1256,11 +1277,17 @@ class Windows {
         return true
     }
 
+    /// Whether a key pressed moments ago may be why an app comes to the front now: not the hotkey that asked for the switch.
+    private static func keyPressedMomentsAgo(_ current: ZOrderIntent) -> Bool {
+        recentExternalKeyboardInputFollowsAltTabTarget(requireReleasable: true)
+            && (!RuntimeFlags.switchKeepsFrontEnabled || FocusRepairTestable.follows(lastReleasableKeyPressAt, current.timestamp))
+    }
+
     private static func externalForegroundOwnershipEvidence(current: ZOrderIntent, pid: pid_t, wid: CGWindowID?, now: CFAbsoluteTime) -> String {
         if cameWithTheSwitch(current, pid) { return "" }
         if now - lastMouseClickTime < 0.3 { return "mouse" }
-        if current.pid == pid && wid != nil && wid != current.wid && recentExternalKeyboardInputFollowsAltTabTarget(requireReleasable: true) { return "keyboard:\(lastReleasableExternalKeyboardInputLabel)" }
-        if current.pid != pid && recentExternalKeyboardInputFollowsAltTabTarget(requireReleasable: true) { return "keyboard:\(lastReleasableExternalKeyboardInputLabel)" }
+        if current.pid == pid && wid != nil && wid != current.wid && keyPressedMomentsAgo(current) { return "keyboard:\(lastReleasableExternalKeyboardInputLabel)" }
+        if current.pid != pid && keyPressedMomentsAgo(current) { return "keyboard:\(lastReleasableExternalKeyboardInputLabel)" }
         if FocusRepairTestable.isTheUsers(front(current, pid)) { return "settled-foreign-front" }
         return ""
     }

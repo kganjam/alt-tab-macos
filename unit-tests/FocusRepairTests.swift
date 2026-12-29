@@ -66,6 +66,8 @@ final class FocusRepairTests: XCTestCase {
             XCTAssertFalse(F.isTheUsers(front), "\(at)")
         }
         XCTAssertTrue(F.isTheUsers(F.Front(sinceSwitch: 0.634, sinceArrival: 0.195)), "as it was: nothing known of it")
+        let later = F.Front(isSource: true, isParallels: true, sinceSwitch: 3.2, sinceArrival: 2.76)
+        XCTAssertTrue(F.isTheUsers(later) && !F.cameWithTheSwitch(later), "opened again by Spotlight: checks go on until 6.5 s")
     }
 
     /// The same with a click in the target in between: OneNote still comes by itself, unless the click is what brings it.
@@ -85,6 +87,7 @@ final class FocusRepairTests: XCTestCase {
         }
         XCTAssertFalse(F.isTheUsers(F.Front(isSource: true, bySwitcher: true, sinceSwitch: 1.2, sinceArrival: 1.2)), "from the switcher, as before")
         XCTAssertFalse(F.isTheUsers(F.Front(isSource: true, isTargetsApp: true, sinceSwitch: 1.2, sinceArrival: 1.2)), "another window of the same app")
+        XCTAssertTrue(F.isTheUsers(F.Front(isSource: true, isTargetsApp: true, inputSince: true, sinceSwitch: 1.2, sinceArrival: 1.2)), "gone to by ⌘`")
     }
 
     /// 2026-12-28 18:02:14, 20:23:18 and 23:33:11: the app left was only still in front, 4 to 86 ms after the switch.

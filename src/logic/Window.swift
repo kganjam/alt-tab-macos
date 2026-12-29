@@ -374,7 +374,7 @@ class Window {
 
     func focus() {
         Diagnostics.markSwitchPhase("Window.focus")
-        Windows.noteSwitchSource(to: cgWindowId)
+        Windows.noteSwitchSource(to: cgWindowId, of: application.pid)
         prepareForFocus()
         Windows.nextZOrderFocusGeneration()
         // Clear any stale focus guard from a prior Parallels transition.

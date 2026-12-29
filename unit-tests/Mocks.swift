@@ -49,13 +49,13 @@ enum RuntimeFlags {
 }
 
 class Windows {
-    static var releaseKeyboardInputs = [(label: String, canReleaseZOrder: Bool, isPress: Bool)]()
+    static var releaseKeyboardInputs = [(label: String, canReleaseZOrder: Bool, press: KeyPress)]()
     static var altTabShortcutInputs = [String]()
     static func noteAltTabShortcutInput(label: String) {
         altTabShortcutInputs.append(label)
     }
-    static func releaseZOrderEnforcementForExternalKeyboardInput(label: String, canReleaseZOrder: Bool, isPress: Bool) {
-        releaseKeyboardInputs.append((label, canReleaseZOrder, isPress))
+    static func releaseZOrderEnforcementForExternalKeyboardInput(label: String, canReleaseZOrder: Bool, press: KeyPress) {
+        releaseKeyboardInputs.append((label, canReleaseZOrder, press))
     }
     static func reset() {
         releaseKeyboardInputs = []

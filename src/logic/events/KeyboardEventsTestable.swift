@@ -1,6 +1,11 @@
 import Carbon.HIToolbox.Events
 import ShortcutRecorder
 
+/// What went down in a keyboard event: a hotkey AltTab does not see the key of starts with ⌘, ⌃, ⌥ or fn, ⇧ alone is typing.
+enum KeyPress {
+    case none, shift, hotkey
+}
+
 class KeyboardEventsTestable {
     private static var lastObservedModifiers: NSEvent.ModifierFlags?
     private static var lastObservedModifiersAt = CFAbsoluteTimeGetCurrent()
@@ -12,14 +17,13 @@ class KeyboardEventsTestable {
         return ids
     }
 
-    /// Whether ⌘, ⌃, ⌥ or fn went down: a hotkey may follow, whose key AltTab does not see. ⇧ alone is typing.
     @discardableResult
-    static func noteModifiers(_ modifiers: NSEvent.ModifierFlags?) -> Bool {
-        guard let modifiers else { return false }
-        let pressed = modifiers.subtracting(lastObservedModifiers ?? []).intersection([.command, .control, .option, .function])
+    static func noteModifiers(_ modifiers: NSEvent.ModifierFlags?) -> KeyPress {
+        guard let modifiers else { return .none }
+        let pressed = modifiers.subtracting(lastObservedModifiers ?? [])
         lastObservedModifiers = modifiers
         lastObservedModifiersAt = CFAbsoluteTimeGetCurrent()
-        return !pressed.isEmpty
+        return !pressed.isDisjoint(with: [.command, .control, .option, .function]) ? .hotkey : pressed.contains(.shift) ? .shift : .none
     }
 
     static func resetForTests() {
@@ -103,7 +107,7 @@ func handleKeyboardEvent(_ globalId: Int?, _ shortcutState: ShortcutState?, _ ke
     if !someShortcutTriggered && !App.appIsBeingUsed {
         let label = keyCode.map { "key=\($0)" } ?? modifiers.map { "modifiers=\($0.rawValue)" } ?? "unknown"
         let canReleaseZOrder = keyCode != nil || KeyboardEventsTestable.modifierOnlyEventCanReleaseZOrder(modifiers)
-        Windows.releaseZOrderEnforcementForExternalKeyboardInput(label: label, canReleaseZOrder: canReleaseZOrder, isPress: keyCode != nil || modifierPressed)
+        Windows.releaseZOrderEnforcementForExternalKeyboardInput(label: label, canReleaseZOrder: canReleaseZOrder, press: keyCode != nil ? .hotkey : modifierPressed)
     }
     if !someShortcutTriggered && App.appIsBeingUsed && !holdModifierStillDown && App.inputCaptureIsOlderThan(RuntimeFlags.inputCapturePassthroughMs) {
         if App.deferStaleInputCaptureHideIfFocusIsSettling() { return someShortcutTriggered }
