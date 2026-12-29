@@ -44,11 +44,13 @@ original project, see **`UPSTREAM.md`**. Subsystems and where they live:
 
 # Build / install / dev iteration
 
-**Update the running AltTab whenever a build is ready.** The owner, 2026-12-28: "you can always
-update alt tab - no need to wait". So run `bash ai/build.sh dev` without asking and without
-waiting until the Mac is idle; the restart takes window switching away for a few seconds. This is
-about the update and its restart. Tests that move windows, Desktops or the keyboard focus still go
-through the idle guard (`ai/eval-user-idle-guard.sh`, below).
+**Push new code live at once.** The owner, 2026-12-28: "you can always update alt tab - no need to
+wait", and of Gestalt and AltTab both: "restart is always ok - and recommended to push new live code
+immediately". So run `bash ai/build.sh dev` as soon as a change is ready, without asking and without
+waiting until the Mac is idle; the restart takes window switching away for a few seconds. Tests are
+the exception ("if you need to run tests, that can wait though"): those that move windows, Desktops
+or the keyboard focus still go through the idle guard (`ai/eval-user-idle-guard.sh`, below), and do
+not hold up the update.
 
 Use `bash ai/build.sh {compile|dev|install}`. Three modes, one script:
 
