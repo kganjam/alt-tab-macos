@@ -57,17 +57,46 @@ enum FocusRepairTestable {
     }
 
     /// Whether an app that takes the front now gets it from macOS: at the end of a slide the front goes to the app that
-    /// last had it on that Desktop, whichever window was asked for. `crossed`: the target was on a Desktop not shown.
-    /// `sinceArrival`: how long that Desktop has been shown, nil if it is not known to be yet.
-    static func isLanding(crossed: Bool, sinceArrival: Double?, sinceSwitch: Double) -> Bool {
-        guard crossed else { return false }
-        return sinceArrival.map { $0 < landing } ?? (sinceSwitch < longestSlide)
+    /// last had it on that Desktop, whichever window was asked for. `sinceArrival`: how long the target's Desktop has
+    /// been shown, nil if it is not yet: an app that comes before that was asked for.
+    static func isLanding(sinceArrival: Double?) -> Bool {
+        sinceArrival.map { $0 < landing } ?? false
     }
 
-    /// Whether the app in front instead of the target's is there because of the switch, not because the user went to it:
-    /// the app they came from (Parallels raises itself again), or the one macOS gave the front to on arrival.
-    static func cameWithTheSwitch(front: Int32, target: Int32, source: Int32?, landed: Int32?, inputSince: Bool) -> Bool {
-        front != target && !inputSince && (front == source || front == landed)
+    /// An app in front instead of the switch's target, or a window above it (REL-122).
+    struct Front {
+        /// The app the user came from.
+        var isSource = false
+        /// The app macOS gave the front to when the target's Desktop came to be shown.
+        var isLanded = false
+        /// A Parallels app raises itself again up to a second after it was left. A Mac app does not: one that comes back
+        /// once the switch is over was asked for, often by a hotkey AltTab does not see.
+        var isParallels = false
+        /// Another window of the target's own app.
+        var isTargetsApp = false
+        /// Chosen in the switcher, not by `--focus` or the API.
+        var bySwitcher = false
+        /// The user clicked or pressed a key after the switch.
+        var inputSince = false
+        var targetWasOnTop = true
+        var sinceSwitch: Double
+        /// How long the target's Desktop has been shown, nil if it was not at the switch and is not yet.
+        var sinceArrival: Double?
+    }
+
+    /// How long after a switch, or the end of its slide, it is over.
+    static let settled = 0.45
+
+    /// Whether the app is there because of the switch, not because the user went to it.
+    static func cameWithTheSwitch(_ front: Front) -> Bool {
+        guard front.isSource || front.isLanded, !front.inputSince else { return false }
+        return front.isParallels || !(front.targetWasOnTop && (front.sinceArrival ?? front.sinceSwitch - longestSlide) > settled)
+    }
+
+    /// Whether the user went to the app, told by the time alone: neither a click nor a key says so.
+    static func isTheUsers(_ front: Front) -> Bool {
+        guard front.targetWasOnTop, front.sinceSwitch > settled else { return false }
+        return !(front.isSource && (front.isParallels || front.bySwitcher || front.isTargetsApp)) && !(front.isLanded && front.isParallels)
     }
 
     /// The suspects to raise now: only those on a Desktop shown. The others wait until theirs is.

@@ -56,34 +56,67 @@ final class FocusRepairTests: XCTestCase {
         XCTAssertEqual(F.again(sinceAnswer: nil, appInFront: true, sinceAgain: 0.3, spacing: 0.2), .unanswered)
     }
 
-    /// 2026-12-28 22:52:31: from OneNote (6727) on Desktop 6 to an iTerm window (759) on Desktop 3 by `--focus`, nobody
-    /// at the keyboard. The slide ended after 0.439 s, macOS gave the front to OneNote, last in front on Desktop 3, AltTab
-    /// put iTerm back, OneNote took the front again 0.634 s after the switch, and AltTab, knowing no source, let it.
-    func testTheAppLeftDoesNotEndTheSwitch() {
-        XCTAssertTrue(F.cameWithTheSwitch(front: 6727, target: 759, source: 6727, landed: nil, inputSince: false))
-        XCTAssertFalse(F.cameWithTheSwitch(front: 6727, target: 759, source: nil, landed: nil, inputSince: false), "as it was: nothing known")
-        XCTAssertFalse(F.cameWithTheSwitch(front: 6727, target: 759, source: 6727, landed: 6727, inputSince: true), "the user went back to it")
+    /// 2026-12-28 22:52:31: from OneNote on Desktop 6 to an iTerm window on Desktop 3 by `--focus`, nobody at the keyboard.
+    /// The slide ended after 0.439 s, macOS gave the front to OneNote, last in front on Desktop 3, AltTab put iTerm back,
+    /// OneNote took the front again 0.634 s after the switch, and AltTab, knowing no source, let it.
+    func testAParallelsAppThatRaisesItselfDoesNotEndTheSwitch() {
+        for at in [0.45, 0.65, 0.77, 1.03, 2.4] {
+            let front = F.Front(isSource: true, isParallels: true, sinceSwitch: at, sinceArrival: at - 0.439)
+            XCTAssertTrue(F.cameWithTheSwitch(front), "\(at)")
+            XCTAssertFalse(F.isTheUsers(front), "\(at)")
+        }
+        XCTAssertTrue(F.isTheUsers(F.Front(sinceSwitch: 0.634, sinceArrival: 0.195)), "as it was: nothing known of it")
     }
 
-    /// 2026-12-28 19:07:37 and 19:26:29: from OneNote on Desktop 4 to Edge (2339) on Desktop 3. The front went to iTerm (759),
-    /// last in front there, 0.41 s after the switch. After a click in Gestalt OneNote is such an app too: the source is Gestalt.
+    /// The same with a click in the target in between: OneNote still comes by itself, unless the click is what brings it.
+    func testAClickInTheTargetDoesNotLetTheParallelsAppBackLater() {
+        let front = F.Front(isSource: true, isParallels: true, inputSince: true, sinceSwitch: 0.651, sinceArrival: 0.212)
+        XCTAssertFalse(F.isTheUsers(front))
+        XCTAssertFalse(F.isTheUsers(F.Front(isLanded: true, isParallels: true, inputSince: true, sinceSwitch: 0.651, sinceArrival: 0.212)), "after a click in Gestalt")
+        XCTAssertFalse(F.cameWithTheSwitch(front), "a click or key moments ago ends it, as before")
+    }
+
+    /// From Safari to OneNote by a hotkey (`--focus`), and back 1.2 s later by fn+S, of which AltTab sees fn at most.
+    func testAMacAppTheUserWentBackToEndsTheSwitch() {
+        for input in [false, true] {
+            let front = F.Front(isSource: true, inputSince: input, sinceSwitch: 1.2, sinceArrival: 1.2)
+            XCTAssertFalse(F.cameWithTheSwitch(front))
+            XCTAssertTrue(F.isTheUsers(front))
+        }
+        XCTAssertFalse(F.isTheUsers(F.Front(isSource: true, bySwitcher: true, sinceSwitch: 1.2, sinceArrival: 1.2)), "from the switcher, as before")
+        XCTAssertFalse(F.isTheUsers(F.Front(isSource: true, isTargetsApp: true, sinceSwitch: 1.2, sinceArrival: 1.2)), "another window of the same app")
+    }
+
+    /// 2026-12-28 18:02:14, 20:23:18 and 23:33:11: the app left was only still in front, 4 to 86 ms after the switch.
+    func testAMacAppStillInFrontDoesNotEndTheSwitch() {
+        XCTAssertTrue(F.cameWithTheSwitch(F.Front(isSource: true, targetWasOnTop: false, sinceSwitch: 0.086, sinceArrival: 0.086)))
+        XCTAssertTrue(F.cameWithTheSwitch(F.Front(isSource: true, targetWasOnTop: false, sinceSwitch: 0.844, sinceArrival: 0.844)), "the target's app is busy")
+        XCTAssertTrue(F.cameWithTheSwitch(F.Front(isSource: true, sinceSwitch: 0.6, sinceArrival: nil)), "the Desktop is still sliding")
+        XCTAssertTrue(F.cameWithTheSwitch(F.Front(isSource: true, sinceSwitch: 0.8, sinceArrival: 0.36)), "just arrived")
+    }
+
+    /// 2026-12-28 19:07:37 and 19:26:29: from OneNote on Desktop 4 to Edge on Desktop 3. The front went to iTerm, last in
+    /// front there, 0.41 s after the switch. After a click in Gestalt OneNote is such an app too: the source is Gestalt.
     func testTheAppMacOSGivesTheFrontToOnArrivalDoesNotEndTheSwitch() {
-        XCTAssertTrue(F.isLanding(crossed: true, sinceArrival: 0.003, sinceSwitch: 0.413))
-        XCTAssertTrue(F.isLanding(crossed: true, sinceArrival: nil, sinceSwitch: 0.427), "told of the app before the Desktop")
-        XCTAssertTrue(F.cameWithTheSwitch(front: 759, target: 2339, source: 6727, landed: 759, inputSince: false))
-        XCTAssertTrue(F.cameWithTheSwitch(front: 6727, target: 759, source: 1111, landed: 6727, inputSince: false), "from Gestalt")
+        XCTAssertTrue(F.isLanding(sinceArrival: 0.003))
+        XCTAssertTrue(F.cameWithTheSwitch(F.Front(isLanded: true, sinceSwitch: 0.413, sinceArrival: 0.003)))
+        XCTAssertTrue(F.cameWithTheSwitch(F.Front(isLanded: true, sinceSwitch: 0.54, sinceArrival: 0.13)), "put back within 0.13 s")
+        XCTAssertFalse(F.cameWithTheSwitch(F.Front(isLanded: true, sinceSwitch: 1.5, sinceArrival: 1.09)), "opened by a hotkey later")
+        XCTAssertTrue(F.isTheUsers(F.Front(isLanded: true, sinceSwitch: 1.5, sinceArrival: 1.09)))
+        XCTAssertTrue(F.cameWithTheSwitch(F.Front(isLanded: true, isParallels: true, sinceSwitch: 1.5, sinceArrival: 1.09)), "OneNote raises itself again")
     }
 
-    func testAnAppThatComesLaterOrOnTheSameDesktopIsNotFromArriving() {
-        XCTAssertFalse(F.isLanding(crossed: false, sinceArrival: nil, sinceSwitch: 0.1), "the target's Desktop was shown already")
-        XCTAssertFalse(F.isLanding(crossed: true, sinceArrival: 1.148, sinceSwitch: 1.743), "2026-12-28 19:27:05: the App Store asks for a password")
-        XCTAssertFalse(F.isLanding(crossed: true, sinceArrival: nil, sinceSwitch: 1.6), "never arrived")
+    func testAnAppThatComesBeforeOrLongAfterTheDesktopIsNotFromArriving() {
+        XCTAssertFalse(F.isLanding(sinceArrival: nil), "on the way: asked for by the user, or on a third Desktop")
+        XCTAssertFalse(F.isLanding(sinceArrival: 1.148), "2026-12-28 19:27:05: the App Store asks for a password")
     }
 
     /// 2026-12-28 22:41:01: from OneNote to Safari, and a screenshot taken half a second later.
     func testAThirdAppStillEndsTheSwitch() {
-        XCTAssertFalse(F.cameWithTheSwitch(front: 37490, target: 768, source: 6727, landed: nil, inputSince: false))
-        XCTAssertFalse(F.cameWithTheSwitch(front: 768, target: 768, source: 768, landed: nil, inputSince: false), "another window of the target's app")
+        let front = F.Front(sinceSwitch: 0.5, sinceArrival: 0.5)
+        XCTAssertFalse(F.cameWithTheSwitch(front))
+        XCTAssertTrue(F.isTheUsers(front))
+        XCTAssertFalse(F.isTheUsers(F.Front(sinceSwitch: 0.3, sinceArrival: 0.3)), "too soon to tell")
     }
 
     /// 2026-12-28 18:02:14: a click in Gestalt asked for a OneNote window, and 0.086 s later that click ended the switch.

@@ -184,6 +184,15 @@ final class KeyboardEventsUtilsTests: XCTestCase {
         XCTAssertTrue(KeyboardEventsTestable.modifierOnlyEventCanReleaseZOrder([.command, .control, .option, .shift]))
     }
 
+    /// 2026-12-28 00:53:24: Gestalt's ⌃⌥⇧ hotkey asked for a switch, and ⌃ went up 72 ms after it.
+    func testLettingGoOfAHotkeyIsNoPress() throws {
+        resetState()
+        for modifiers in [[.control], [.control, .option, .shift], [.option, .shift], [.option], [], [.shift], [], [.function], []] as [NSEvent.ModifierFlags] {
+            handleKeyboardEvent(nil, nil, nil, modifiers, false)
+        }
+        XCTAssertEqual(Windows.releaseKeyboardInputs.map { $0.isPress }, [true, true, false, false, false, false, false, true, false])
+    }
+
     // fn-down > F18-down > F18-up > F18-down > F18-up > fn-up, with fn as shortcut 3's hold key
     // (a remapper sends fn+` as F18 with fn kept down)
     func testFnHoldKeyCyclesUntilFnIsReleased() throws {

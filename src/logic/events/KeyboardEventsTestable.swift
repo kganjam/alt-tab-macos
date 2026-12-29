@@ -12,10 +12,14 @@ class KeyboardEventsTestable {
         return ids
     }
 
-    static func noteModifiers(_ modifiers: NSEvent.ModifierFlags?) {
-        guard let modifiers else { return }
+    /// Whether ⌘, ⌃, ⌥ or fn went down: a hotkey may follow, whose key AltTab does not see. ⇧ alone is typing.
+    @discardableResult
+    static func noteModifiers(_ modifiers: NSEvent.ModifierFlags?) -> Bool {
+        guard let modifiers else { return false }
+        let pressed = modifiers.subtracting(lastObservedModifiers ?? []).intersection([.command, .control, .option, .function])
         lastObservedModifiers = modifiers
         lastObservedModifiersAt = CFAbsoluteTimeGetCurrent()
+        return !pressed.isEmpty
     }
 
     static func resetForTests() {
@@ -81,7 +85,7 @@ func handleKeyboardEvent(_ globalId: Int?, _ shortcutState: ShortcutState?, _ ke
         case .passToShortcuts: break
         }
     }
-    KeyboardEventsTestable.noteModifiers(modifiers)
+    let modifierPressed = KeyboardEventsTestable.noteModifiers(modifiers)
     logKeyboardEvent(globalId, shortcutState, keyCode, modifiers, isARepeat)
     if let globalId, let shortcutState {
         let shortcut = KeyboardEventsTestable.globalShortcutsIds.first { $0.value == globalId }
@@ -99,7 +103,7 @@ func handleKeyboardEvent(_ globalId: Int?, _ shortcutState: ShortcutState?, _ ke
     if !someShortcutTriggered && !App.appIsBeingUsed {
         let label = keyCode.map { "key=\($0)" } ?? modifiers.map { "modifiers=\($0.rawValue)" } ?? "unknown"
         let canReleaseZOrder = keyCode != nil || KeyboardEventsTestable.modifierOnlyEventCanReleaseZOrder(modifiers)
-        Windows.releaseZOrderEnforcementForExternalKeyboardInput(label: label, canReleaseZOrder: canReleaseZOrder)
+        Windows.releaseZOrderEnforcementForExternalKeyboardInput(label: label, canReleaseZOrder: canReleaseZOrder, isPress: keyCode != nil || modifierPressed)
     }
     if !someShortcutTriggered && App.appIsBeingUsed && !holdModifierStillDown && App.inputCaptureIsOlderThan(RuntimeFlags.inputCapturePassthroughMs) {
         if App.deferStaleInputCaptureHideIfFocusIsSettling() { return someShortcutTriggered }
