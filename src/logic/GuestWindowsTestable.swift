@@ -6,6 +6,7 @@ enum GuestWindowsTestable {
     struct MacWindow: Equatable {
         let wid: CGWindowID
         let title: String
+        var isPlacedByUse = true
     }
 
     struct GuestWindow: Equatable {
@@ -46,17 +47,27 @@ enum GuestWindowsTestable {
     }
 
     /// The target's HWND; nil if it cannot be told, and the helper is better asked by title. `mac`: most recently used
-    /// first, as before the switch. `byUse`: `guest` is from before the switch as well. Windows orders its windows by use
-    /// too, so if the pairs are in the same order on both sides, the nth used of those left is the nth from the front.
-    /// They are not where windows were never used since they opened (Outlook, 2026-12-28: 329 of 465 the other way round).
+    /// first, as before the switch. `byUse`: `guest` is from before the switch as well.
     static func pick(_ wid: CGWindowID, _ mac: [MacWindow], _ guest: [GuestWindow], _ pairs: [CGWindowID: Int], byUse: Bool) -> (hwnd: Int, isCertain: Bool)? {
         if let hwnd = pairs[wid] { return (hwnd, true) }
-        guard byUse, let title = mac.first(where: { $0.wid == wid })?.title else { return nil }
-        let places = mac.compactMap { window in pairs[window.wid].flatMap { hwnd in guest.firstIndex { $0.hwnd == hwnd } } }
-        let left = unpaired(title, mac, ownWindows(mac, guest), pairs)
-        guard places == places.sorted(), left.mac.count == left.guest.count,
+        guard let title = mac.first(where: { $0.wid == wid })?.title else { return nil }
+        let own = ownWindows(mac, guest), left = unpaired(title, mac, own, pairs)
+        guard !left.guest.isEmpty else {
+            // A new one, still named after its app here and already after its page there: the only one left on each side.
+            let taken = Set(pairs.values), others = own.filter { !taken.contains($0.hwnd) }
+            return others.count == 1 && mac.count == pairs.count + 1 ? (others[0].hwnd, false) : nil
+        }
+        guard byUse, left.mac.count == left.guest.count, isInOrderOfUse(mac, guest, pairs), left.mac.allSatisfy(\.isPlacedByUse),
               let rank = left.mac.firstIndex(where: { $0.wid == wid }) else { return nil }
         return (left.guest[rank].hwnd, false)
+    }
+
+    /// Windows orders its windows by use too, so the nth used of some is the nth from the front, if two pairs or more bear
+    /// it out. Those never used since they opened are not (Outlook, 2026-12-28: 329 of 465 the other way round), nor is a
+    /// new one, which is in front there and last here.
+    private static func isInOrderOfUse(_ mac: [MacWindow], _ guest: [GuestWindow], _ pairs: [CGWindowID: Int]) -> Bool {
+        let places = mac.compactMap { window in pairs[window.wid].flatMap { hwnd in guest.firstIndex { $0.hwnd == hwnd } } }
+        return places.count > 1 && places == places.sorted()
     }
 
     /// What is known after a list. A pair ends with either of its windows, or when its HWND turns out to be another's.

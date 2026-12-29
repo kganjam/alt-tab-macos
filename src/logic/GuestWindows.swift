@@ -12,8 +12,6 @@ enum GuestWindows {
         let known: [CGWindowID: Int]
         /// Another Parallels window, of any app, has its title. The helper compares without case.
         let isTitleShared: Bool
-        /// Was minimized until now: it can already be in front in Windows, whatever the order of use.
-        let isRestored: Bool
         /// Taken for it at the first attempt, certain or not. The switch has changed the order in Windows since.
         var picked: Int?
         var isRetry = false
@@ -26,7 +24,6 @@ enum GuestWindows {
         .reduce(into: [:]) { known, pair in CGWindowID(pair.key).map { known[$0] = pair.value } }
     private static var lastTarget: Target?
     private static var lastListedAt = CFAbsoluteTime(0)
-    private static var restored: CGWindowID?
 
     /// Ask before the switch changes the order of use. Also gives the Parallels windows their title of now, by which the
     /// helper is asked.
@@ -34,17 +31,12 @@ enum GuestWindows {
         guard let wid = window.cgWindowId, window.application.isParallelsCoherence else { return nil }
         refreshTitles()
         let title = GuestWindowsTestable.comparable(window.title ?? "").lowercased()
-        let target = Target(wid: wid, windows: macWindows(window.application.pid), known: known, isTitleShared: Windows.list.contains {
-            $0 !== window && $0.cgWindowId != nil && $0.application.isParallelsCoherence && GuestWindowsTestable.comparable($0.title ?? "").lowercased() == title
-        }, isRestored: restored == wid)
-        restored = nil
+        let isShared = windows().contains { $0 !== window && GuestWindowsTestable.comparable($0.title ?? "").lowercased() == title }
+        // just after a restart, the other one may not be listed yet
+        let mayBeShared = !Windows.didRestorePersistedFocusOrder && known[wid] != nil
+        let target = Target(wid: wid, windows: macWindows(window.application.pid), known: known, isTitleShared: isShared || mayBeShared)
         lastTarget = target
         return target
-    }
-
-    /// Before `target`.
-    static func willFocusRestored(_ wid: CGWindowID?) {
-        restored = wid
     }
 
     /// For another attempt at the same switch.
@@ -75,10 +67,10 @@ enum GuestWindows {
         UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: updated.map { ("\($0.key)", $0.value) }), forKey: defaultsKey)
     }
 
-    /// Pairs the app's windows while their titles still tell them apart, and puts right a pair that was wrong. Once the
-    /// switch is over: the helper does one thing at a time.
+    /// Pairs the app's windows while their titles still tell them apart, and puts right a pair that was wrong. A lone
+    /// window too: a second one opens with its title. Once the switch is over: the helper does one thing at a time.
     static func learnLater(_ target: Target) {
-        guard target.windows.count > 1, CFAbsoluteTimeGetCurrent() - lastListedAt > 10,
+        guard CFAbsoluteTimeGetCurrent() - lastListedAt > 10,
               let pid = Windows.list.first(where: { $0.cgWindowId == target.wid })?.application.pid else { return }
         lastListedAt = CFAbsoluteTimeGetCurrent()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -93,7 +85,7 @@ enum GuestWindows {
 
     /// Parallels does not reliably say when a title changes, and only opening AltTab asks for them. One WindowServer call.
     private static func refreshTitles() {
-        let windows = Windows.list.filter { $0.cgWindowId != nil && $0.application.isParallelsCoherence }
+        let windows = windows()
         let titles = (UnlistedWindows.descriptions(windows.map { $0.cgWindowId! }) ?? []).reduce(into: [CGWindowID: String]()) { titles, window in
             (window[kCGWindowNumber] as? CGWindowID).map { titles[$0] = window[kCGWindowName] as? String }
         }
@@ -105,7 +97,14 @@ enum GuestWindows {
     }
 
     private static func macWindows(_ pid: pid_t) -> [GuestWindowsTestable.MacWindow] {
-        Windows.list.filter { $0.application.pid == pid && $0.cgWindowId != nil }.sorted { $0.lastFocusOrder < $1.lastFocusOrder }
-            .map { GuestWindowsTestable.MacWindow(wid: $0.cgWindowId!, title: GuestWindowsTestable.comparable($0.title ?? "")) }
+        windows().filter { $0.application.pid == pid }.sorted { $0.lastFocusOrder < $1.lastFocusOrder }.map {
+            GuestWindowsTestable.MacWindow(wid: $0.cgWindowId!, title: GuestWindowsTestable.comparable($0.title ?? ""),
+                isPlacedByUse: $0.isPlacedByUse && Windows.didRestorePersistedFocusOrder)
+        }
+    }
+
+    /// Those that Windows has as well: not Parallels' own "Starting..." panel.
+    private static func windows() -> [Window] {
+        Windows.list.filter { $0.cgWindowId != nil && $0.application.isParallelsCoherence && !$0.isParallelsHostPanel }
     }
 }

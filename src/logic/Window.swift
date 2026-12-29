@@ -17,6 +17,8 @@ class Window {
     var id: String
     var cgWindowId: CGWindowID?
     var lastFocusOrder = Int.zero
+    /// `lastFocusOrder` comes from its use, before a restart included, not from when it was listed or minimized.
+    var isPlacedByUse = false
     var creationOrder = Int.zero
     var title: String!
     /// The thumbnail bitmap. Storage lives in `ThumbnailCache.shared` so
@@ -424,7 +426,6 @@ class Window {
         Diagnostics.log("MINIMIZE", "deminimizeBeforeFocus wid=\(cgWindowId ?? 0) err=\(err.rawValue)")
         if err == .success {
             isMinimized = false
-            GuestWindows.willFocusRestored(cgWindowId)
             Windows.requestZOrderReview(reason: "focus-deminiaturized", wid: cgWindowId ?? 0, invalidate: cgWindowId != nil, fullDelayMs: 200)
         }
     }

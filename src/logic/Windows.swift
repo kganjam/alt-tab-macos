@@ -6,7 +6,7 @@ class Windows {
     static var selectedWindowTarget: String?
     static var hoveredWindowIndex: Int?
     private static let persistedFocusOrderKey = "focusOrderWindowIds"
-    private static var didRestorePersistedFocusOrder = false
+    private(set) static var didRestorePersistedFocusOrder = false
     private static var restoredPersistedFocusOrder = false
     /// Windows focused in this run before the restore, most recent first. They
     /// outrank last session's order instead of being overwritten by it.
@@ -163,6 +163,8 @@ class Windows {
         let others = list.filter { $0 !== target && $0 !== source }
             .sorted { $0.lastFocusOrder < $1.lastFocusOrder }
         target.lastFocusOrder = 0
+        target.isPlacedByUse = true
+        source?.isPlacedByUse = true
         var nextOrder = 1
         if let source {
             source.lastFocusOrder = nextOrder
@@ -3157,6 +3159,7 @@ class Windows {
                 pending.append((rank, key))
                 continue
             }
+            if match.tier == 1 { match.window.isPlacedByUse = true }
             if let wid = match.window.cgWindowId { ranks[wid] = rank }
             matchTier[match.tier, default: 0] += 1
         }
@@ -3421,7 +3424,9 @@ class Windows {
     /// background app's focused window through this path, and treating those
     /// as focus changes pushed ~27 windows over last session's order.
     private static func noteSessionFocus(_ window: Window) {
-        guard window.application.pid == NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
+        let isFrontmost = window.application.pid == NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if isFrontmost || didRestorePersistedFocusOrder { window.isPlacedByUse = true }
+        guard isFrontmost else { return }
         if let wid = window.cgWindowId { sessionFocusedWids.insert(wid) }
         guard !didRestorePersistedFocusOrder else { return }
         focusedBeforeRestore.removeAll { $0 === window }
@@ -3438,6 +3443,7 @@ class Windows {
     }
 
     static func moveWindowToEndOfFocusOrder(_ window: Window, reason: String) {
+        window.isPlacedByUse = false
         let oldOrder = window.lastFocusOrder
         guard let maxOrder = list.map(\.lastFocusOrder).max(), oldOrder < maxOrder else { return }
         for candidate in list where candidate !== window && candidate.lastFocusOrder > oldOrder {

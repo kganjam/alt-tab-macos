@@ -34,11 +34,38 @@ final class GuestWindowsTests: XCTestCase {
         XCTAssertEqual(GuestWindowsTestable.pairs(mac, guest, known: [1: 10]), [1: 10, 2: 20, 3: 30])
     }
 
+    // two pairs in the same order on both sides, and two windows with one title
+    private let macSide = [Mac(wid: 1, title: "Page"), Mac(wid: 3, title: "A"), Mac(wid: 2, title: "Page"), Mac(wid: 4, title: "B")]
+    private let guestSide = [Guest(hwnd: 10, pid: 2940, title: "Page"), Guest(hwnd: 30, pid: 2940, title: "A"),
+                             Guest(hwnd: 20, pid: 2940, title: "Page"), Guest(hwnd: 40, pid: 2940, title: "B")]
+
     func testUnknownOnesGoByOrderOfUse() throws {
-        let mac = [mac(1, "Page"), mac(3, "Other"), mac(2, "Page")], guest = [guest(10, "Page"), guest(30, "Other"), guest(20, "Page")]
-        XCTAssertEqual(pick(1, mac, guest)?.hwnd, 10)
-        XCTAssertEqual(pick(2, mac, guest)?.hwnd, 20)
-        XCTAssertEqual(pick(2, mac, guest)?.isCertain, false)
+        XCTAssertEqual(pick(1, macSide, guestSide)?.hwnd, 10)
+        XCTAssertEqual(pick(2, macSide, guestSide)?.hwnd, 20)
+        XCTAssertEqual(pick(2, macSide, guestSide)?.isCertain, false)
+    }
+
+    func testNoGuessWithFewerThanTwoPairsToBearItOut() throws {
+        XCTAssertNil(pick(2, Array(macSide.dropLast()), Array(guestSide.dropLast())))
+    }
+
+    func testNoGuessWhileOneOfThemIsNew() throws {
+        // listed last here, in front there
+        let mac = macSide.map { Mac(wid: $0.wid, title: $0.title, isPlacedByUse: $0.wid != 2) }
+        XCTAssertNil(pick(2, mac, guestSide))
+        XCTAssertNil(pick(1, mac, guestSide))
+    }
+
+    func testANewWindowBesideAKnownOneIsCertain() throws {
+        XCTAssertEqual(pick(2, [mac(1, "Page"), mac(2, "Page")], [guest(20, "Page"), guest(10, "Page")], known: [1: 10])?.hwnd, 20)
+    }
+
+    func testTheOnlyOneLeftWhateverItsTitle() throws {
+        // both new, named after the app here; 1 is known, and the other has its page's name there already
+        let mac = [mac(1, "OneNote"), mac(2, "OneNote")], guest = [guest(20, "Page"), guest(10, "OneNote")]
+        XCTAssertEqual(pick(2, mac, guest, known: [1: 10])?.hwnd, 20)
+        XCTAssertEqual(pick(2, mac, guest, known: [1: 10])?.isCertain, false)
+        XCTAssertNil(pick(2, mac, guest + [self.guest(30, "Other")], known: [1: 10]))
     }
 
     func testAnEarlierPairEndsWhenTheTitlesDiffer() throws {
@@ -65,25 +92,21 @@ final class GuestWindowsTests: XCTestCase {
 
     func testNoGuessWhenOneSideHasMoreOfThem() throws {
         XCTAssertNil(pick(2, [mac(1, "Page"), mac(2, "Page")], [guest(10, "Page")]))
-        XCTAssertNil(pick(1, [mac(1, "Page"), mac(2, "Page")], [guest(30, "Page"), guest(10, "Page"), guest(20, "Page")]))
+        XCTAssertNil(pick(1, macSide, [guest(50, "Page")] + guestSide))
     }
 
     func testNoGuessWhenTheOrdersDiffer() throws {
-        let mac = [mac(1, "A"), mac(2, "B"), mac(3, "Page"), mac(4, "Page")]
-        XCTAssertNil(pick(4, mac, [guest(20, "B"), guest(10, "A"), guest(40, "Page"), guest(30, "Page")]))
-        XCTAssertEqual(pick(4, mac, [guest(10, "A"), guest(20, "B"), guest(30, "Page"), guest(40, "Page")])?.hwnd, 40)
+        XCTAssertNil(pick(2, macSide, guestSide.reversed()))
     }
 
     func testNoGuessOnceTheSwitchMayHaveChangedTheOrder() throws {
-        let mac = [mac(1, "Page"), mac(2, "Page")], guest = [guest(20, "Page"), guest(10, "Page")]
-        XCTAssertNil(pick(2, mac, guest, byUse: false))
-        XCTAssertEqual(pick(2, mac, guest, known: [2: 20], byUse: false)?.hwnd, 20)
+        XCTAssertNil(pick(2, macSide, guestSide, byUse: false))
+        XCTAssertEqual(pick(2, macSide, guestSide, known: [2: 20], byUse: false)?.hwnd, 20)
     }
 
     func testAGuessIsNeverKept() throws {
-        let mac = [mac(1, "Page"), mac(2, "Page")], guest = [guest(10, "Page"), guest(20, "Page")]
-        XCTAssertEqual(pick(1, mac, guest)?.isCertain, false)
-        XCTAssertEqual(GuestWindowsTestable.updated([:], GuestWindowsTestable.pairs(mac, guest, known: [:]), mac, guest, existing: []), [:])
+        XCTAssertEqual(pick(1, macSide, guestSide)?.isCertain, false)
+        XCTAssertEqual(GuestWindowsTestable.updated([:], GuestWindowsTestable.pairs(macSide, guestSide, known: [:]), macSide, guestSide, existing: []), [3: 30, 4: 40])
     }
 
     func testAWrongPairIsPutRightWhileTheTitlesDiffer() throws {

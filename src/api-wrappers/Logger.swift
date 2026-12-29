@@ -2238,10 +2238,11 @@ class Winside {
     /// Leaves 60 ms to ask for the window. If the list is late, the HWND known from before is taken as it is.
     private static func pickAmongEqualTitles(_ target: GuestWindows.Target, ageMs: Int) -> (Int, String)? {
         let timeoutMs = min(100, RuntimeFlags.parGuestPrefocusMaxAgeMs - ageMs - 60)
-        // later, the Mac side of the switch may have changed the order in Windows
-        let byUse = !target.isRetry && !target.isRestored && ageMs <= RuntimeFlags.parGuestPrefocusHostDelayMs
+        let askedAt = CFAbsoluteTimeGetCurrent()
         var pick: (Int, String)?
         if timeoutMs >= 30, let guest = request("LIST", timeoutMs: timeoutMs).map(GuestWindowsTestable.parse) {
+            // later, or from a helper that was busy, the Mac side of the switch may have changed the order in Windows
+            let byUse = !target.isRetry && ageMs <= RuntimeFlags.parGuestPrefocusHostDelayMs && CFAbsoluteTimeGetCurrent() - askedAt < 0.06
             let pairs = GuestWindowsTestable.pairs(target.windows, guest, known: target.known)
             pick = GuestWindowsTestable.pick(target.wid, target.windows, guest, pairs, byUse: byUse).map { ($0.hwnd, $0.isCertain ? "same-title" : "same-title-by-use") }
             DispatchQueue.main.async { GuestWindows.learn(pairs, target.windows, guest) }
