@@ -44,6 +44,12 @@ original project, see **`UPSTREAM.md`**. Subsystems and where they live:
 
 # Build / install / dev iteration
 
+**Update the running AltTab whenever a build is ready.** The owner, 2026-12-28: "you can always
+update alt tab - no need to wait". So run `bash ai/build.sh dev` without asking and without
+waiting until the Mac is idle; the restart takes window switching away for a few seconds. This is
+about the update and its restart. Tests that move windows, Desktops or the keyboard focus still go
+through the idle guard (`ai/eval-user-idle-guard.sh`, below).
+
 Use `bash ai/build.sh {compile|dev|install}`. Three modes, one script:
 
 - `bash ai/build.sh compile` — Debug build to DerivedData. Verifies code
