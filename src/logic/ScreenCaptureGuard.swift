@@ -124,8 +124,9 @@ final class ScreenCaptureGuard {
     }
 
     /// Besides the selected window: none while a capture of the last minute never came back, one at a time while those of
-    /// the last seconds took long (27 ms is usual; at most about 60 on 2026-11-09, when the mouse lagged). An older time
-    /// says nothing about now.
+    /// the last seconds took much longer than usual. Usual is 42 to 177 ms on average, one capture at a time (five
+    /// openings of 2026-12-28), and on 2026-11-09, when the mouse lagged, it was no more than about 60: a time in that
+    /// range says nothing, and what keeps the load down is the budget. An older time says nothing about now.
     private func captureLimit(_ now: CFAbsoluteTime) -> Int {
         if ActiveWindowCaptures.isOverloaded(expiryThreshold: 1, latencyMaxMs: .max) { return 0 }
         let isSlow = now - ActiveWindowCaptures.ownActivity().lastEndedAt < 10

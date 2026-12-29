@@ -94,7 +94,7 @@ class Preferences {
             "screenCaptureGuardBurst": "32",
             "screenCaptureGuardPerSec": "4",
             "screenCaptureGuardMinAgeMs": "5000",
-            "screenCaptureGuardSlowLatencyMs": "60",
+            "screenCaptureGuardSlowLatencyMs": "250",
             "screenCaptureGuardCatchUpMs": "30000",
             "screenCaptureGuardCatchUpPerTick": "2",
             "zOrderDegradedRecoveryEnabled": "true",
@@ -769,7 +769,7 @@ enum RuntimeFlags {
     static var screenCaptureGuardBurst: Int { int("screenCaptureGuardBurst", default: 32) }
     static var screenCaptureGuardPerSec: Int { int("screenCaptureGuardPerSec", default: 4) }
     static var screenCaptureGuardMinAgeMs: Int { int("screenCaptureGuardMinAgeMs", default: 5000) }
-    static var screenCaptureGuardSlowLatencyMs: Int { int("screenCaptureGuardSlowLatencyMs", default: 60) }
+    static var screenCaptureGuardSlowLatencyMs: Int { int("screenCaptureGuardSlowLatencyMs", default: 250) }
     static var screenCaptureGuardCatchUpMs: Int { int("screenCaptureGuardCatchUpMs", default: 30000) }
     static var screenCaptureGuardCatchUpPerTick: Int { int("screenCaptureGuardCatchUpPerTick", default: 2) }
     // When CGSOrderWindow fails to raise a native target above a different app
