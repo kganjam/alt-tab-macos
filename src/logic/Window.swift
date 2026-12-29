@@ -396,7 +396,7 @@ class Window {
             Windows.previewSelectedWindowIfNeeded()
         } else if isParallelsCoherenceWindow && !isParallelsHostPanel && ParallelsKeyRouting.needsKeySafeActivation(application, alreadyFront: isSameProcessAsCurrentFrontmost()) {
             focusParallelsCoherenceWindow(keySafe: true)
-        } else if isParallelsCoherenceWindow && isSameProcessAsCurrentFrontmost() {
+        } else if isParallelsCoherenceWindow && isSameProcessAsCurrentFrontmost() && isOnShownSpace() {
             focusParallelsCoherenceWindowSameProcess()
         } else if isParallelsCoherenceWindow {
             focusParallelsCoherenceWindow(keySafe: false)
@@ -1622,7 +1622,15 @@ class Window {
         return application.pid == App.sessionSourcePid
     }
 
-    /// Par→Par SAME PROCESS. Both source and target are Coherence windows
+    /// From WindowServer: `spaceIds` and `Spaces.visibleSpaces` can be a moment behind. True if it does not say.
+    private func isOnShownSpace() -> Bool {
+        guard let spaces = cgWindowId?.spaces(), !spaces.isEmpty else { return true }
+        let shown = Spaces.shownNow().shown
+        return shown.isEmpty || !shown.isDisjoint(with: spaces)
+    }
+
+    /// Par→Par SAME PROCESS, on the Space shown: for a window on another one, an active app's AX raise does nothing
+    /// (2026-12-28), so that one goes as if from another app. Both source and target are Coherence windows
     /// in the same prl_client_app (e.g. two OneNote notebooks). The app
     /// is already frontmost. Using the full SLPS + makeKeyWindow +
     /// activate bombardment triggers 4+ Parallels render passes (each
