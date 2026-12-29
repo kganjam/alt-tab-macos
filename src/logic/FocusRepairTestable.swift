@@ -72,6 +72,8 @@ enum FocusRepairTestable {
         /// A Parallels app raises itself again up to a second after it was left (`parallelsRaises`). A Mac app does not:
         /// one that comes back once the switch is over was asked for, often by a hotkey AltTab does not see.
         var isParallels = false
+        /// The keyboard is still the target's app's: only a window of this one is above the target.
+        var targetHasFront = false
         /// Another window of the target's own app.
         var isTargetsApp = false
         /// Chosen in the switcher, not by `--focus` or the API.
@@ -103,7 +105,7 @@ enum FocusRepairTestable {
     }
 
     private static func raisesItself(_ front: Front) -> Bool {
-        front.isParallels && (front.isSource || front.isLanded) && front.sinceSwitch < parallelsRaises
+        front.isParallels && (front.isSource || front.isLanded) && (front.sinceSwitch < parallelsRaises || front.targetHasFront)
     }
 
     /// The suspects to raise now: only those on a Desktop shown. The others wait until theirs is.

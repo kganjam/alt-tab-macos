@@ -70,6 +70,14 @@ final class FocusRepairTests: XCTestCase {
         XCTAssertTrue(F.isTheUsers(later) && !F.cameWithTheSwitch(later), "opened again by Spotlight: checks go on until 6.5 s")
     }
 
+    /// 2026-12-29 02:32:19.887: from OneNote to Edge. 2.9 s later OneNote closed a pop-up and with it put its window above
+    /// Edge's, which kept the front.
+    func testAParallelsWindowAboveTheTargetWithoutTheKeyboardIsNotTheUsers() {
+        let front = F.Front(isSource: true, isParallels: true, targetHasFront: true, sinceSwitch: 3.07, sinceArrival: 3.07)
+        XCTAssertFalse(F.isTheUsers(front))
+        XCTAssertTrue(F.cameWithTheSwitch(front))
+    }
+
     /// The same with a click in the target in between: OneNote still comes by itself, unless the click is what brings it.
     func testAClickInTheTargetDoesNotLetTheParallelsAppBackLater() {
         let front = F.Front(isSource: true, isParallels: true, inputSince: true, sinceSwitch: 0.651, sinceArrival: 0.212)

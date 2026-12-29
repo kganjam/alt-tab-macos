@@ -1037,7 +1037,9 @@ class Windows {
         }
         let isSource = pid == current.sourcePid
         let isLanded = pid == current.landedPid
-        return .init(isSource: isSource, isLanded: isLanded, isParallels: (isSource && current.sourceIsParallels) || (isLanded && current.landedIsParallels), isTargetsApp: pid == current.pid, bySwitcher: current.bySwitcher,
+        let isParallels = (isSource && current.sourceIsParallels) || (isLanded && current.landedIsParallels)
+        let targetHasFront = isParallels && sinceSwitch >= FocusRepairTestable.parallelsRaises && ParallelsKeyRouting.frontPid() == current.pid
+        return .init(isSource: isSource, isLanded: isLanded, isParallels: isParallels, targetHasFront: targetHasFront, isTargetsApp: pid == current.pid, bySwitcher: current.bySwitcher,
             inputSince: userDidSomething(since: current), targetWasOnTop: current.wasEverAtZ0, sinceSwitch: sinceSwitch, sinceArrival: current.crossed ? current.arrivedAt.map { now - $0 } : sinceSwitch)
     }
 
