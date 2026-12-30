@@ -51,6 +51,9 @@ waiting until the Mac is idle; the restart takes window switching away for a few
 the exception ("if you need to run tests, that can wait though"): those that move windows, Desktops
 or the keyboard focus still go through the idle guard (`ai/eval-user-idle-guard.sh`, below), and do
 not hold up the update.
+A test that waits for an idle Mac and stops when someone comes back must not take its own switches
+for that someone, must put the window back whenever it stops, and gives up after three tries that got
+nowhere: on 2026-12-29 one switched to OneNote and iTerm 106 times in eight hours and finished nothing.
 
 Use `bash ai/build.sh {compile|dev|install}`. Three modes, one script:
 
